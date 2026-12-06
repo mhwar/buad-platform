@@ -46,6 +46,48 @@ async function loadTask(db: Db, me: Vars["user"], id: string) {
 const link = (t: { projectId: string }) =>
   t.projectId ? `/projects/${t.projectId}?view=execution` : "/tasks";
 
+/** Copies the steps of the project's service workflow («آلية العمل») as its stages, once. */
+export async function copyStagesFromService(
+  db: Db,
+  orgId: string,
+  p: { id: string; productId: string },
+): Promise<{ count: number } | { error: "no_service" | "has_stages" | "no_steps" }> {
+  if (!p.productId) return { error: "no_service" };
+  const existing = await db
+    .select({ id: projectStages.id })
+    .from(projectStages)
+    .where(eq(projectStages.projectId, p.id))
+    .limit(1);
+  if (existing.length) return { error: "has_stages" };
+  const [prod] = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, p.productId), eq(products.orgId, orgId)))
+    .limit(1);
+  if (!prod) return { error: "no_service" };
+  let steps: string[] = [];
+  try {
+    steps = productContent
+      .parse(JSON.parse(prod.content))
+      .process.map((s) => s.title)
+      .filter(Boolean);
+  } catch {
+    steps = [];
+  }
+  if (!steps.length) return { error: "no_steps" };
+  await db.insert(projectStages).values(
+    steps.map((title, i) => ({
+      id: newId("stg"),
+      orgId,
+      projectId: p.id,
+      title,
+      sort: i + 1,
+      source: "product" as const,
+    })),
+  );
+  return { count: steps.length };
+}
+
 export const tasksApp = new Hono<Env>()
   .use(requireAuth)
   .use(requireRW("tasks.view", "tasks.edit"))
@@ -265,40 +307,9 @@ export const tasksApp = new Hono<Env>()
     const db = c.get("db");
     const p = await loadVisible(db, me, c.req.param("projectId"));
     if (!p) return c.json({ ok: false, error: "not_found" }, 404);
-    if (!p.productId) return c.json({ ok: false, error: "no_service" }, 409);
-    const existing = await db
-      .select({ id: projectStages.id })
-      .from(projectStages)
-      .where(eq(projectStages.projectId, p.id))
-      .limit(1);
-    if (existing.length) return c.json({ ok: false, error: "has_stages" }, 409);
-    const [prod] = await db
-      .select()
-      .from(products)
-      .where(and(eq(products.id, p.productId), eq(products.orgId, me.orgId)))
-      .limit(1);
-    if (!prod) return c.json({ ok: false, error: "no_service" }, 409);
-    let steps: string[] = [];
-    try {
-      steps = productContent
-        .parse(JSON.parse(prod.content))
-        .process.map((s) => s.title)
-        .filter(Boolean);
-    } catch {
-      steps = [];
-    }
-    if (!steps.length) return c.json({ ok: false, error: "no_steps" }, 409);
-    await db.insert(projectStages).values(
-      steps.map((title, i) => ({
-        id: newId("stg"),
-        orgId: me.orgId,
-        projectId: p.id,
-        title,
-        sort: i + 1,
-        source: "product" as const,
-      })),
-    );
-    return c.json({ ok: true, count: steps.length }, 201);
+    const r = await copyStagesFromService(db, me.orgId, p);
+    if ("error" in r) return c.json({ ok: false, error: r.error }, 409);
+    return c.json({ ok: true, count: r.count }, 201);
   })
 
   .patch("/stages/:id", zValidator("json", stagePatch), async (c) => {

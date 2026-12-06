@@ -11,6 +11,7 @@
     "./org": "./src/org.ts",
     "./documents": "./src/documents.ts",
     "./reports": "./src/reports.ts",
+    "./contract-draft": "./src/contract-draft.ts",
     "./company": "./src/company.ts",
     "./products": "./src/products.ts",
     "./team": "./src/team.ts",

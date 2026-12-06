@@ -16,6 +16,7 @@ import { requireAuth, requireRW, type Vars } from "../auth/middleware";
 import type { Db } from "../auth/service";
 import { findSimilarName, insertClient } from "./clients";
 import { atomic, newId, nowSec } from "./common";
+import { applyContractDraft } from "./contract-draft";
 import { loadVatRate } from "./finance";
 import { moveStage } from "./opportunity";
 import { loadOrgProfile } from "./org";
@@ -23,6 +24,7 @@ import { pricingOf } from "./products";
 import { insertProject, liveClient, restoreDraftProject } from "./projects";
 import { resolveServiceLink } from "./service-link";
 import { nextCode } from "./settings";
+import { copyStagesFromService } from "./tasks";
 
 type Env = { Bindings: { JWT_SECRET: string }; Variables: Vars };
 type Row = typeof quotes.$inferSelect;
@@ -410,6 +412,16 @@ export const quotesApp = new Hono<Env>()
         .set({ clientId, projectId: project.id, updatedAt: nowSec() })
         .where(eq(quotes.id, r.id)),
     ]);
+    if (!restored) {
+      await applyContractDraft(db, me, project.id, req?.contractDraft ?? "{}", {
+        net: t.net,
+        total: t.total,
+      });
+      await copyStagesFromService(db, me.orgId, {
+        id: project.id,
+        productId: link && link.ok ? link.productId : "",
+      });
+    }
     if (req) {
       req.clientId = clientId;
       await moveStage(db, me, req, "won", { clientId, projectId: project.id });

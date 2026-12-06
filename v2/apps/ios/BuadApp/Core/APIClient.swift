@@ -382,6 +382,17 @@ final class APIClient: @unchecked Sendable {
         let _: OKEnvelope = try await send("DELETE", "/api/projects/\(projectId)/reports/\(reportId)")
     }
 
+    // MARK: 0.14.0 — «تجهيز العقد» on an opportunity
+
+    func contractDraft(_ opportunityId: String) async throws -> ContractDraftInfo {
+        let data = try await perform("GET", "/api/product-requests/\(opportunityId)/contract")
+        return try ContractDraftInfo(json: try JSONSerialization.jsonObject(with: data))
+    }
+
+    func saveContractDraft(_ opportunityId: String, _ body: [String: Any]) async throws {
+        let _: OKEnvelope = try await send("PUT", "/api/product-requests/\(opportunityId)/contract", body: body)
+    }
+
     func deleteSalesInvoice(_ id: String) async throws {
         let _: OKEnvelope = try await send("DELETE", "/api/finance/vat/invoices/\(id)")
     }
