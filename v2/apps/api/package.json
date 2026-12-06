@@ -17,6 +17,7 @@
     "@buad/schema": "workspace:*",
     "@cloudflare/puppeteer": "1.0.4",
     "@hono/zod-validator": "^0.7.0",
+    "@simplewebauthn/server": "^14.1.0",
     "drizzle-orm": "^0.45.0",
     "hono": "^4.9.0",
     "zod": "^4.0.0"

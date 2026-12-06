@@ -1269,3 +1269,29 @@ export const vatFilings = sqliteTable(
   },
   (t) => [uniqueIndex("uq_vat_filings_period").on(t.orgId, t.periodKey)],
 );
+
+/**
+ * «مفاتيح المرور»: a WebAuthn credential a person added from «حسابي» to sign in with the device's
+ * Face ID / fingerprint / PIN. The id is the credential id (base64url); only the public key is stored.
+ * The registration is bound to the site's domain, so a changed domain means adding the key again.
+ */
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** COSE public key, base64url. */
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull().default(0),
+    /** JSON array of the authenticator's transports ("internal", "hybrid", …). */
+    transports: text("transports").notNull().default("[]"),
+    /** The person's own label, e.g. «آيفون أحمد». */
+    name: text("name").notNull().default(""),
+    backedUp: integer("backed_up", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at").notNull().default(now),
+    lastUsedAt: integer("last_used_at").notNull().default(0),
+  },
+  (t) => [index("idx_passkeys_user").on(t.userId)],
+);
