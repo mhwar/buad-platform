@@ -3,6 +3,8 @@ import type { AuthUser } from "./service";
 
 export const SESSION_COOKIE = "buad_session";
 export const SESSION_TTL = 60 * 60 * 12; // 12h
+/** A phone that signed in with «device» keeps its token this long, renewed each time the app opens. */
+export const DEVICE_TTL = 60 * 60 * 24 * 180; // 180 days
 export const INVITE_TTL = 60 * 60 * 24 * 7; // 7 days
 const ALG = "HS256" as const;
 
@@ -23,7 +25,7 @@ function need(secret: string | undefined): string {
   return secret;
 }
 
-export const signSession = (secret: string, u: AuthUser) =>
+export const signSession = (secret: string, u: AuthUser, ttl = SESSION_TTL) =>
   sign(
     {
       sub: u.id,
@@ -31,7 +33,7 @@ export const signSession = (secret: string, u: AuthUser) =>
       role: u.role,
       v: u.tokenVersion,
       kind: "session",
-      exp: now() + SESSION_TTL,
+      exp: now() + ttl,
     },
     need(secret),
     ALG,

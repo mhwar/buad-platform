@@ -23,7 +23,14 @@ import {
   recoverWithKey,
   setPassword,
 } from "./auth/service";
-import { SESSION_COOKIE, SESSION_TTL, signSession, signSetup, verifySetup } from "./auth/session";
+import {
+  DEVICE_TTL,
+  SESSION_COOKIE,
+  SESSION_TTL,
+  signSession,
+  signSetup,
+  verifySetup,
+} from "./auth/session";
 import { claimOwner, ownerExists, setupEnabled, tokenMatches } from "./auth/setup";
 import { assetsApp, type FileStore } from "./modules/assets";
 import { attentionApp } from "./modules/attention";
@@ -130,7 +137,7 @@ export function createApp(deps: AppDeps = {}) {
       })
 
       .post("/api/auth/login", zValidator("json", loginInput), async (c) => {
-        const { email, password } = c.req.valid("json");
+        const { email, password, device } = c.req.valid("json");
         // Guessing passwords is slowed per address: every attempt also costs the Worker a hash.
         const limiter = c.env.LOGIN_LIMITER;
         if (limiter) {
@@ -142,7 +149,17 @@ export function createApp(deps: AppDeps = {}) {
         if (res.status === "invalid")
           return c.json({ ok: false, error: "invalid_credentials" }, 401);
         setCookie(c, SESSION_COOKIE, await signSession(c.env.JWT_SECRET, res.user), sessionCookie);
-        return c.json({ ok: true, user: publicUser(res.user) });
+        const token = device
+          ? await signSession(c.env.JWT_SECRET, res.user, DEVICE_TTL)
+          : undefined;
+        return c.json({ ok: true, user: publicUser(res.user), ...(token ? { token } : {}) });
+      })
+
+      // The phone app opens: a fresh long-lived token, so a phone in use never has to sign in again.
+      // Changing the password, «خروج من كل الأجهزة الأخرى» or deactivating the account still ends it.
+      .post("/api/auth/renew", requireAuth, async (c) => {
+        const token = await signSession(c.env.JWT_SECRET, c.get("user"), DEVICE_TTL);
+        return c.json({ ok: true, token });
       })
 
       .post("/api/auth/setup-password", zValidator("json", setPasswordInput), async (c) => {
@@ -179,7 +196,12 @@ export function createApp(deps: AppDeps = {}) {
           const fresh = await getUser(db, me.id);
           if (!fresh) return c.json({ ok: false, error: "unauthorized" }, 401);
           setCookie(c, SESSION_COOKIE, await signSession(c.env.JWT_SECRET, fresh), sessionCookie);
-          return c.json({ ok: true });
+          // The phone app asks (?device=1) for the new long-lived token: the old one just ended.
+          const token =
+            c.req.query("device") === "1"
+              ? await signSession(c.env.JWT_SECRET, fresh, DEVICE_TTL)
+              : undefined;
+          return c.json({ ok: true, ...(token ? { token } : {}) });
         },
       )
 
@@ -238,7 +260,11 @@ export function createApp(deps: AppDeps = {}) {
         const fresh = await getUser(db, me.id);
         if (!fresh) return c.json({ ok: false, error: "unauthorized" }, 401);
         setCookie(c, SESSION_COOKIE, await signSession(c.env.JWT_SECRET, fresh), sessionCookie);
-        return c.json({ ok: true });
+        const token =
+          c.req.query("device") === "1"
+            ? await signSession(c.env.JWT_SECRET, fresh, DEVICE_TTL)
+            : undefined;
+        return c.json({ ok: true, ...(token ? { token } : {}) });
       })
 
       // Every download (Excel, CSV, PDF, print) leaves a line in the audit log: who took what.

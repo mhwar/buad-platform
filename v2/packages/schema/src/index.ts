@@ -8,6 +8,8 @@ const emailField = z.string().trim().toLowerCase().pipe(z.email());
 export const loginInput = z.object({
   email: emailField,
   password: z.string().min(1).max(200),
+  /** The phone app: also answer with a long-lived token to keep in the Keychain. */
+  device: z.boolean().optional(),
 });
 export type LoginInput = z.infer<typeof loginInput>;
 

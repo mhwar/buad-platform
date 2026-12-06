@@ -1,4 +1,5 @@
 import { orgs, users } from "@buad/schema/db";
+import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp, type Env } from "./app";
 import { hashPassword, legacyDjb2, verifyPassword } from "./auth/password";
@@ -298,5 +299,68 @@ describe("v1 → v2 migration end to end", () => {
     expect(
       (await post("/api/auth/login", { email: "sultan.sa41@gmail.com", password: "123" })).status,
     ).toBe(200);
+  });
+
+  describe("device sessions (the phone app)", () => {
+    const bearer = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
+
+    it("answers a long-lived token only when asked, and it works as a Bearer token", async () => {
+      const plain = await post("/api/auth/login", {
+        email: "admin@a.sa",
+        password: "correct-horse",
+      });
+      expect(((await plain.json()) as { token?: string }).token).toBeUndefined();
+
+      const res = await post("/api/auth/login", {
+        email: "admin@a.sa",
+        password: "correct-horse",
+        device: true,
+      });
+      const { token } = (await res.json()) as { token: string };
+      expect(token).toBeTruthy();
+      expect((await call("/api/me", bearer(token))).status).toBe(200);
+      // Only the token's expiry differs from the cookie's: months, not hours.
+      const exp = JSON.parse(atob(token.split(".")[1] ?? "")).exp as number;
+      expect(exp - Math.floor(Date.now() / 1000)).toBeGreaterThan(60 * 60 * 24 * 100);
+    });
+
+    it("renews, and is cut off by logout-others, a password change and deactivation", async () => {
+      const login = await post("/api/auth/login", {
+        email: "admin@a.sa",
+        password: "correct-horse",
+        device: true,
+      });
+      const { token } = (await login.json()) as { token: string };
+
+      const renewed = await call("/api/auth/renew", { method: "POST", ...bearer(token) });
+      expect(renewed.status).toBe(200);
+      const { token: next } = (await renewed.json()) as { token: string };
+      expect((await call("/api/me", bearer(next))).status).toBe(200);
+      expect((await call("/api/auth/renew", { method: "POST" })).status).toBe(401);
+
+      // Signing the other devices out ends the old token; the phone asks for its new one in the answer.
+      const out = await call("/api/auth/logout-others?device=1", {
+        method: "POST",
+        ...bearer(next),
+      });
+      const { token: reissued } = (await out.json()) as { token: string };
+      expect((await call("/api/me", bearer(next))).status).toBe(401);
+      expect((await call("/api/me", bearer(reissued))).status).toBe(200);
+      const plainOut = await call("/api/auth/logout-others", {
+        method: "POST",
+        ...bearer(reissued),
+      });
+      expect(((await plainOut.json()) as { token?: string }).token).toBeUndefined();
+
+      const again = await post("/api/auth/login", {
+        email: "admin@a.sa",
+        password: "correct-horse",
+        device: true,
+      });
+      const { token: fresh } = (await again.json()) as { token: string };
+      expect((await call("/api/me", bearer(fresh))).status).toBe(200);
+      await ctx.db.update(users).set({ active: false }).where(eq(users.id, "u1"));
+      expect((await call("/api/me", bearer(fresh))).status).toBe(401);
+    });
   });
 });

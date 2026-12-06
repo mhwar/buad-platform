@@ -59,6 +59,19 @@ final class APIClient: @unchecked Sendable {
     static let shared = APIClient()
 
     private let session: URLSession
+    private let tokenLock = NSLock()
+    private var deviceToken: String? = DeviceToken.read()
+
+    private var bearer: String? {
+        tokenLock.lock(); defer { tokenLock.unlock() }
+        return deviceToken
+    }
+
+    private func store(_ token: String?) {
+        tokenLock.lock(); defer { tokenLock.unlock() }
+        deviceToken = token
+        if let token { DeviceToken.save(token) } else { DeviceToken.clear() }
+    }
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -92,6 +105,11 @@ final class APIClient: @unchecked Sendable {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("ios/\(AppConfig.version) (\(AppConfig.build))", forHTTPHeaderField: "X-Buad-Client")
+        // The phone's own token, never the 12-hour cookie: it is what keeps the app signed in.
+        if let token = bearer {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.httpShouldHandleCookies = false
+        }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -129,8 +147,9 @@ final class APIClient: @unchecked Sendable {
     }
 
     func signIn(email: String, password: String) async throws -> Me {
-        let envelope: MeEnvelope = try await send("POST", "/api/auth/login", body: ["email": email, "password": password])
+        let envelope: MeEnvelope = try await send("POST", "/api/auth/login", body: ["email": email, "password": password, "device": true])
         guard let user = envelope.user else { throw APIError.decoding }
+        if let token = envelope.token { store(token) }
         return user
     }
 
@@ -861,13 +880,28 @@ final class APIClient: @unchecked Sendable {
     /// 403 here means the current password is wrong (not a missing permission).
     func changePassword(current: String, new: String) async throws {
         do {
-            let _: OKEnvelope = try await send("POST", "/api/auth/change-password", body: ["current": current, "password": new])
+            let r: TokenEnvelope = try await send("POST", "/api/auth/change-password?device=1", body: ["current": current, "password": new])
+            if let token = r.token { store(token) }
         } catch APIError.forbidden {
             throw APIError.rejected("wrong_password")
         }
     }
 
-    func logoutOthers() async throws { let _: OKEnvelope = try await send("POST", "/api/auth/logout-others") }
+    func logoutOthers() async throws {
+        let r: TokenEnvelope = try await send("POST", "/api/auth/logout-others?device=1")
+        if let token = r.token { store(token) }
+    }
+
+    /// Once a day (and when this phone has no token yet, e.g. it signed in before 0.12.0): a fresh token,
+    /// so a phone in use never has to sign in again.
+    func renewDeviceToken() async {
+        let key = "buad.renewed"
+        let last = UserDefaults.standard.double(forKey: key)
+        if bearer != nil, Date().timeIntervalSince1970 - last < 86_400 { return }
+        guard let r: TokenEnvelope = try? await send("POST", "/api/auth/renew"), let token = r.token else { return }
+        store(token)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key)
+    }
     func recoveryKey() async throws -> RecoveryKeyStatus { try await send("GET", "/api/auth/recovery-key") }
     func createRecoveryKey() async throws -> String {
         let r: RecoveryKeyCreated = try await send("POST", "/api/auth/recovery-key")
@@ -908,6 +942,8 @@ final class APIClient: @unchecked Sendable {
 
     func signOut() async {
         _ = try? await send("POST", "/api/auth/logout") as OKEnvelope
+        store(nil)
+        UserDefaults.standard.removeObject(forKey: "buad.renewed")
         if let base = AppConfig.apiBase, let cookies = HTTPCookieStorage.shared.cookies(for: base) {
             cookies.forEach { HTTPCookieStorage.shared.deleteCookie($0) }
         }

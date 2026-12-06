@@ -32,7 +32,10 @@ struct Me: Decodable, Equatable {
     var firstName: String { name.split(separator: " ").first.map(String.init) ?? name }
 }
 
-struct MeEnvelope: Decodable { let user: Me? }
+/// `token` is the phone's long-lived sign-in, answered only to a request that asked for it.
+struct MeEnvelope: Decodable { let user: Me?; let token: String? }
+
+struct TokenEnvelope: Decodable { let token: String? }
 
 struct OKEnvelope: Decodable { let ok: Bool? }
 
