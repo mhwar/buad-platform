@@ -16,6 +16,7 @@ import {
   toast,
 } from "./components/ui";
 import { fromEpoch, ok } from "./lib/format";
+import { addPasskey, deviceLabel, passkeysSupported } from "./passkey";
 import { AppearanceCard } from "./theme";
 
 type Form = z.input<typeof changePasswordInput>;
@@ -103,6 +104,7 @@ export function AccountPage() {
           </Button>
         </div>
       </Card>
+      <PasskeysCard />
       <RecoveryKeyCard />
       <AppearanceCard />
     </div>
@@ -190,6 +192,98 @@ function RecoveryKeyCard() {
           {status.data?.exists ? "إنشاء مفتاح جديد" : "إنشاء مفتاح استعادة"}
         </Button>
       </div>
+    </Card>
+  );
+}
+
+type PasskeyRow = {
+  id: string;
+  name: string;
+  backedUp: boolean;
+  createdAt: number;
+  lastUsedAt: number;
+};
+
+/**
+ * «مفاتيح المرور»: sign in with this device's Face ID, fingerprint or PIN instead of typing the email
+ * and password. A key belongs to the site's address, so if the platform moves to a new domain the keys
+ * are added again; the password and the recovery key keep working throughout.
+ */
+function PasskeysCard() {
+  const qc = useQueryClient();
+  const keys = useQuery({
+    queryKey: ["passkeys"],
+    queryFn: async () =>
+      (await ok<{ items: PasskeyRow[] }>(await fetch("/api/auth/passkey"))).items,
+  });
+  const [busy, setBusy] = useState(false);
+  const supported = passkeysSupported();
+
+  const add = async () => {
+    setBusy(true);
+    const r = await addPasskey(deviceLabel());
+    setBusy(false);
+    if (r === "ok") {
+      toast("أُضيف مفتاح المرور");
+      qc.invalidateQueries({ queryKey: ["passkeys"] });
+    } else if (r === "already") toast("لهذا الجهاز مفتاح مرور بالفعل", "error");
+    else if (r === "failed") toast("تعذّرت إضافة المفتاح، حاولوا مرة أخرى", "error");
+  };
+
+  const remove = async (k: PasskeyRow) => {
+    if (
+      !(await confirmAction({
+        title: `حذف مفتاح «${k.name}»؟`,
+        text: "لن يعود هذا الجهاز قادراً على الدخول بمفتاح المرور حتى يُضاف من جديد.",
+        action: "حذف المفتاح",
+      }))
+    )
+      return;
+    const res = await fetch(`/api/auth/passkey/${encodeURIComponent(k.id)}`, { method: "DELETE" });
+    if (res.ok) {
+      toast("حُذف المفتاح");
+      qc.invalidateQueries({ queryKey: ["passkeys"] });
+    } else toast("تعذّر حذف المفتاح", "error");
+  };
+
+  return (
+    <Card className="max-w-xl space-y-3" aria-label="مفاتيح المرور">
+      <div>
+        <h2 className="text-lg font-bold">مفاتيح المرور</h2>
+        <p className="text-sm text-muted">
+          ادخلوا ببصمة هذا الجهاز أو وجهه أو رمزه بدل كتابة البريد وكلمة المرور. تُضاف من جهاز واحد
+          في كل مرة، وتبقى كلمة المرور بديلاً دائماً.
+        </p>
+      </div>
+      {keys.data && keys.data.length > 0 ? (
+        <ul className="divide-y divide-line rounded-xl border border-line">
+          {keys.data.map((k) => (
+            <li key={k.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{k.name || "مفتاح"}</p>
+                <p className="text-xs text-muted">
+                  أُضيف {fromEpoch(k.createdAt)}
+                  {k.lastUsedAt ? ` · آخر استخدام ${fromEpoch(k.lastUsedAt)}` : " · لم يُستخدم بعد"}
+                </p>
+              </div>
+              <Button variant="secondary" onClick={() => remove(k)}>
+                حذف
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm">لا توجد مفاتيح مرور بعد.</p>
+      )}
+      {supported ? (
+        <div>
+          <Button onClick={add} disabled={busy}>
+            إضافة مفتاح لهذا الجهاز
+          </Button>
+        </div>
+      ) : (
+        <Notice>هذا المتصفح لا يدعم مفاتيح المرور.</Notice>
+      )}
     </Card>
   );
 }

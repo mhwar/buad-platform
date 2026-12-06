@@ -15,6 +15,7 @@ import { deleteCookie, setCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { requireAuth, requirePerm, type Vars } from "./auth/middleware";
+import { passkeyApp } from "./auth/passkey";
 import {
   type Db,
   getUser,
@@ -311,6 +312,7 @@ export function createApp(deps: AppDeps = {}) {
         return c.json({ ok: true, users: rows });
       })
 
+      .route("/api/auth/passkey", passkeyApp)
       .route("/api/attention", attentionApp)
       .route("/api/notifications", notificationsApp)
       .route("/api/receivables", receivablesApp)

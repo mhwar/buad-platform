@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { api } from "./api";
 import { AuthLayout, ErrorNote } from "./brand";
+import { passkeysSupported, signInWithPasskey } from "./passkey";
 import { meQuery, setupStatusQuery } from "./session";
 import { button, field } from "./ui";
 
@@ -41,6 +42,17 @@ export function LoginPage() {
       return setError("البريد الإلكتروني أو كلمة المرور غير صحيحة");
     await done();
   });
+
+  const onPasskey = async () => {
+    setError(null);
+    const r = await signInWithPasskey();
+    if (r === "ok") return done();
+    if (r === "limited") return setError("محاولات دخول كثيرة. انتظر دقيقة ثم حاول مجدداً.");
+    if (r === "failed")
+      setError(
+        "لم يُقبل مفتاح المرور. جرّب البريد وكلمة المرور، أو أضف المفتاح من «حسابي» بعد الدخول.",
+      );
+  };
 
   const onSetup = setup.handleSubmit(async ({ password, confirm }) => {
     setError(null);
@@ -107,6 +119,15 @@ export function LoginPage() {
           <button type="submit" className={button} disabled={login.formState.isSubmitting}>
             دخول
           </button>
+          {passkeysSupported() && (
+            <button
+              type="button"
+              className="w-full rounded-lg border border-line bg-surface px-3 py-2.5 font-semibold text-ink transition hover:bg-canvas"
+              onClick={onPasskey}
+            >
+              الدخول بمفتاح المرور
+            </button>
+          )}
           <p className="text-center text-sm">
             <Link to="/recover" className="text-muted underline hover:text-ink">
               نسيت كلمة المرور؟
