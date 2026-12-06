@@ -357,6 +357,31 @@ final class APIClient: @unchecked Sendable {
         try await perform("GET", "/api/assets/\(id)")
     }
 
+    // MARK: 0.13.0 — «التقارير»: reports made outside the platform, kept with the project
+
+    func projectReports(_ projectId: String) async throws -> [ProjectReport] {
+        let r: ProjectReportsEnvelope = try await send("GET", "/api/projects/\(projectId)/reports")
+        return r.items
+    }
+
+    /// The file's own bytes are the body; its description travels in the query string, as on the website.
+    func uploadProjectReport(_ projectId: String, data: Data, fileName: String, title: String, kind: String, date: String, note: String) async throws {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
+        let query = ["title": title, "kind": kind, "date": date, "note": note, "fileName": fileName]
+            .map { "\($0.key)=\(q($0.value))" }.joined(separator: "&")
+        let _: OKEnvelope = try await send("POST", "/api/projects/\(projectId)/reports?\(query)", raw: (data, "application/octet-stream"))
+    }
+
+    func projectReportFile(_ projectId: String, _ reportId: String) async throws -> Data {
+        try await perform("GET", "/api/projects/\(projectId)/reports/\(reportId)/file")
+    }
+
+    func deleteProjectReport(_ projectId: String, _ reportId: String) async throws {
+        let _: OKEnvelope = try await send("DELETE", "/api/projects/\(projectId)/reports/\(reportId)")
+    }
+
     func deleteSalesInvoice(_ id: String) async throws {
         let _: OKEnvelope = try await send("DELETE", "/api/finance/vat/invoices/\(id)")
     }

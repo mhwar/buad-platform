@@ -14,6 +14,8 @@ export type FileStore = {
     opts?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>;
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  /** Present on the real bucket; the tests' stand-in may leave it out. */
+  delete?(key: string): Promise<unknown>;
 };
 type Env = { Bindings: { JWT_SECRET: string; FILES?: FileStore }; Variables: Vars };
 

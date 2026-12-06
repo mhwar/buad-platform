@@ -45,6 +45,7 @@
 		AF6BF7FDA6078F772D2DFCAD /* ProjectDocs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CBC658E2A3D21EEAF2388EC /* ProjectDocs.swift */; };
 		59E6DDE312BBB17209772C1C /* ProjectModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5A5EF53C6D7B76F4A56FC27 /* ProjectModels.swift */; };
 		D11476E59EC915A8C856AB18 /* ProjectOpsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F864F26CE1CBE1654BE5B1A /* ProjectOpsModels.swift */; };
+		55EFCD00AF6BCFDB36794106 /* ProjectReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EDA5C18653047ED9B2FD722 /* ProjectReports.swift */; };
 		4967A421A98F5FD90E8AC02D /* ProjectSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF184329246D455F53B1A775 /* ProjectSheets.swift */; };
 		F3C371AC3D727E1F2DCD5302 /* ProjectWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3726901C1F6DE6361360AEF5 /* ProjectWork.swift */; };
 		35CF01C60CA46ED759C83A65 /* ProjectsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 118AB449F27FDDD25C375DC5 /* ProjectsView.swift */; };
@@ -109,6 +110,7 @@
 		4CBC658E2A3D21EEAF2388EC /* ProjectDocs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectDocs.swift; sourceTree = "<group>"; };
 		C5A5EF53C6D7B76F4A56FC27 /* ProjectModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectModels.swift; sourceTree = "<group>"; };
 		4F864F26CE1CBE1654BE5B1A /* ProjectOpsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectOpsModels.swift; sourceTree = "<group>"; };
+		9EDA5C18653047ED9B2FD722 /* ProjectReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectReports.swift; sourceTree = "<group>"; };
 		AF184329246D455F53B1A775 /* ProjectSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectSheets.swift; sourceTree = "<group>"; };
 		3726901C1F6DE6361360AEF5 /* ProjectWork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectWork.swift; sourceTree = "<group>"; };
 		118AB449F27FDDD25C375DC5 /* ProjectsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsView.swift; sourceTree = "<group>"; };
@@ -221,6 +223,7 @@
 				DC3E1F38CEAB1811A60240BD /* PlansView.swift */,
 				4F5CAFFCF496277E305DC4E4 /* ProjectDetailView.swift */,
 				4CBC658E2A3D21EEAF2388EC /* ProjectDocs.swift */,
+				9EDA5C18653047ED9B2FD722 /* ProjectReports.swift */,
 				AF184329246D455F53B1A775 /* ProjectSheets.swift */,
 				3726901C1F6DE6361360AEF5 /* ProjectWork.swift */,
 				118AB449F27FDDD25C375DC5 /* ProjectsView.swift */,
@@ -356,6 +359,7 @@
 				AF6BF7FDA6078F772D2DFCAD /* ProjectDocs.swift in Sources */,
 				59E6DDE312BBB17209772C1C /* ProjectModels.swift in Sources */,
 				D11476E59EC915A8C856AB18 /* ProjectOpsModels.swift in Sources */,
+				55EFCD00AF6BCFDB36794106 /* ProjectReports.swift in Sources */,
 				4967A421A98F5FD90E8AC02D /* ProjectSheets.swift in Sources */,
 				F3C371AC3D727E1F2DCD5302 /* ProjectWork.swift in Sources */,
 				35CF01C60CA46ED759C83A65 /* ProjectsView.swift in Sources */,
@@ -462,7 +466,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.12.0;
+				MARKETING_VERSION = 0.13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = sa.buad.app;
 				PRODUCT_NAME = BuadApp;
 				SDKROOT = iphoneos;
@@ -485,7 +489,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.12.0;
+				MARKETING_VERSION = 0.13.0;
 				PRODUCT_BUNDLE_IDENTIFIER = sa.buad.app;
 				PRODUCT_NAME = BuadApp;
 				SDKROOT = iphoneos;

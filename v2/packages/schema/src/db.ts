@@ -1295,3 +1295,34 @@ export const passkeys = sqliteTable(
   },
   (t) => [index("idx_passkeys_user").on(t.userId)],
 );
+
+/**
+ * «التقارير» of a project: a report made outside the platform (a PDF, Word or Excel file) kept with
+ * the project it belongs to. The file lives in R2 under `r2Key`; this row is its description.
+ */
+export const projectReports = sqliteTable(
+  "project_reports",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => orgs.id),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id),
+    title: text("title").notNull(),
+    kind: text("kind", { enum: ["progress", "final", "other"] })
+      .notNull()
+      .default("progress"),
+    /** The day the report is dated (YYYY-MM-DD), "" = not given. */
+    reportDate: text("report_date").notNull().default(""),
+    note: text("note").notNull().default(""),
+    fileName: text("file_name").notNull().default(""),
+    mime: text("mime").notNull(),
+    size: integer("size").notNull(),
+    r2Key: text("r2_key").notNull(),
+    createdBy: text("created_by").notNull().default(""),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [index("idx_project_reports_project").on(t.projectId, t.createdAt)],
+);

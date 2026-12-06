@@ -79,6 +79,11 @@ export type ProjectDetail = {
   financeExists?: boolean;
   /** The project's finance went through a finance-aware import (even if v1 had none). */
   financeImported?: boolean;
+  /** «بدأ كفرصة»: where the project came from (only for people who may see sales). */
+  origin?: {
+    opportunity: { id: string; name: string; createdAt: number };
+    quote: { id: string; number: string } | null;
+  } | null;
 };
 export type ProjectFilters = {
   q?: string;
@@ -143,3 +148,38 @@ export const moveToSales = async (id: string) =>
   ok<{ ok: true; id: string }>(await api.api.projects[":id"]["to-sales"].$post({ param: { id } }));
 export const deleteProject = async (id: string) =>
   ok<{ ok: true }>(await api.api.projects[":id"].$delete({ param: { id } }));
+
+/** «التقارير»: files made outside the platform, kept with the project. */
+export type ProjectReport = {
+  id: string;
+  title: string;
+  kind: "progress" | "final" | "other";
+  reportDate: string;
+  note: string;
+  fileName: string;
+  mime: string;
+  size: number;
+  createdBy: string;
+  createdAt: number;
+};
+export const reportsKey = (id: string) => ["projects", "reports", id] as const;
+export const reportsQuery = (id: string) =>
+  queryOptions({
+    queryKey: reportsKey(id),
+    queryFn: async () =>
+      (await ok<{ items: ProjectReport[] }>(await fetch(`/api/projects/${id}/reports`))).items,
+  });
+export const uploadReport = async (
+  id: string,
+  file: File,
+  d: { title: string; kind: string; date: string; note: string },
+) =>
+  ok<{ ok: true; id: string }>(
+    await fetch(
+      `/api/projects/${id}/reports?${new URLSearchParams({ ...d, fileName: file.name })}`,
+      { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file },
+    ),
+  );
+export const deleteReport = async (id: string, rid: string) =>
+  ok<{ ok: true }>(await fetch(`/api/projects/${id}/reports/${rid}`, { method: "DELETE" }));
+export const reportFileUrl = (id: string, rid: string) => `/api/projects/${id}/reports/${rid}/file`;

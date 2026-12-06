@@ -50,6 +50,7 @@ import { type BrowserBinding, pdfApp } from "./modules/pdf";
 import { plansApp } from "./modules/plans";
 import { productsApp } from "./modules/products";
 import { projectCloseApp } from "./modules/project-close";
+import { projectReportsApp } from "./modules/project-reports";
 import { projectsApp } from "./modules/projects";
 import { quotesApp } from "./modules/quotes";
 import { receivablesApp } from "./modules/receivables";
@@ -342,6 +343,7 @@ export function createApp(deps: AppDeps = {}) {
       .route("/api/products", productsApp)
       .route("/api/product-requests", requestsApp)
       .route("/api/site", siteApp)
+      .route("/api/projects", projectReportsApp)
       .route("/api/projects", projectsApp)
       .route("/api/import", importApp)
       .route("/api/assets", assetsApp)
