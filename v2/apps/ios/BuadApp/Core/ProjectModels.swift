@@ -51,8 +51,15 @@ struct ProjectDetail: Decodable {
     let clientName: String
     let clientArchived: Bool
     let financeExists: Bool
+    /// «بدأ كفرصة»: the opportunity this project came from (only when the role may see sales).
+    let originId: String
+    let originName: String
+    let originQuote: String
 
-    private enum Keys: String, CodingKey { case project, service, client, financeExists }
+    private enum Keys: String, CodingKey { case project, service, client, financeExists, origin }
+    private enum O: String, CodingKey { case opportunity, quote }
+    private enum OO: String, CodingKey { case id, name }
+    private enum OQ: String, CodingKey { case number }
     private enum P: String, CodingKey {
         case id, name, number, type, status, clientId, external, closedAt, closeNote, archivedAt, expectedValue, productId
         case packageId, location, startDate, endDate, payDate, visibility, notes, createdAt, updatedAt
@@ -82,8 +89,37 @@ struct ProjectDetail: Decodable {
         clientName = cl?.string(.name) ?? ""
         clientArchived = (cl?.optionalInt(.archivedAt) ?? 0) > 0
         financeExists = c.bool(.financeExists)
+        let o = try? c.nestedContainer(keyedBy: O.self, forKey: .origin)
+        let oo = try? o?.nestedContainer(keyedBy: OO.self, forKey: .opportunity)
+        originId = oo?.string(.id) ?? ""
+        originName = oo?.string(.name) ?? ""
+        originQuote = (try? o?.nestedContainer(keyedBy: OQ.self, forKey: .quote))?.string(.number) ?? ""
     }
 }
+
+/// A report kept with a project (modules/project-reports.ts): the file itself is fetched on demand.
+struct ProjectReport: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let kind: String
+    let reportDate: String
+    let note: String
+    let fileName: String
+    let mime: String
+    let size: Int
+    let createdAt: Int
+
+    private enum K: String, CodingKey { case id, title, kind, reportDate, note, fileName, mime, size, createdAt }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: K.self)
+        id = c.string(.id); title = c.string(.title); kind = c.string(.kind); reportDate = c.string(.reportDate)
+        note = c.string(.note); fileName = c.string(.fileName); mime = c.string(.mime)
+        size = c.int(.size); createdAt = c.int(.createdAt)
+    }
+}
+
+struct ProjectReportsEnvelope: Decodable { let items: [ProjectReport] }
 
 // MARK: GET /api/projects/:id/finance
 

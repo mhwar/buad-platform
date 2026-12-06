@@ -129,6 +129,11 @@ enum AdminVocabulary {
     static func error(_ code: String) -> String? {
         switch code {
         case "wrong_password": return "كلمة المرور الحالية غير صحيحة."
+        case "unsupported_type": return "نوع الملف غير مدعوم. المسموح: PDF أو Word (docx) أو Excel (xlsx) أو صورة."
+        case "too_large": return "حجم الملف أكبر من 15 ميغابايت."
+        case "empty_file": return "الملف فارغ."
+        case "too_many_reports": return "بلغ المشروع الحد الأقصى من التقارير."
+        case "storage_unavailable": return "التخزين غير متاح الآن، حاولوا لاحقاً."
         default: return nil
         }
     }

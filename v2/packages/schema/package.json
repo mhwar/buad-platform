@@ -10,6 +10,7 @@
     "./finance": "./src/finance.ts",
     "./org": "./src/org.ts",
     "./documents": "./src/documents.ts",
+    "./reports": "./src/reports.ts",
     "./company": "./src/company.ts",
     "./products": "./src/products.ts",
     "./team": "./src/team.ts",

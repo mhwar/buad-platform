@@ -419,8 +419,36 @@ export const projectsApp = new Hono<Env>()
           .where(and(eq(products.id, project.productId), eq(products.orgId, me.orgId)))
           .limit(1)
       : [];
+    // «بدأ كفرصة»: the opportunity this project came from, for people who may see sales.
+    const [from] = me.perms.includes("sales.view")
+      ? await db
+          .select({
+            id: productRequests.id,
+            name: productRequests.name,
+            createdAt: productRequests.createdAt,
+          })
+          .from(productRequests)
+          .where(
+            and(eq(productRequests.projectId, project.id), eq(productRequests.orgId, me.orgId)),
+          )
+          .limit(1)
+      : [];
+    const [quote] = from
+      ? await db
+          .select({ id: quotes.id, number: quotes.number })
+          .from(quotes)
+          .where(
+            and(
+              eq(quotes.orgId, me.orgId),
+              or(eq(quotes.projectId, project.id), eq(quotes.requestId, from.id)),
+            ),
+          )
+          .orderBy(desc(quotes.createdAt))
+          .limit(1)
+      : [];
     return c.json({
       ok: true,
+      origin: from ? { opportunity: from, quote: quote ?? null } : null,
       project,
       service: project.productId
         ? {

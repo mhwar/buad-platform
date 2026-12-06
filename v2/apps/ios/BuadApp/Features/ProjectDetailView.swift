@@ -14,7 +14,7 @@ struct ProjectDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let project: ProjectItem
 
-    enum Tab: Hashable { case overview, finance, work, documents }
+    enum Tab: Hashable { case overview, finance, work, documents, reports }
     enum EntryKind: Hashable { case all, income, expense }
 
     @State private var tab: Tab = .overview
@@ -23,6 +23,8 @@ struct ProjectDetailView: View {
     @State private var schedule: [ScheduleItem] = []
     @State private var execution: Execution?
     @State private var documents: [DocumentItem]?
+    @State private var reports: [ProjectReport]?
+    @State private var uploadingReport = false
     @State private var failed = false
     @State private var loaded = false
     @State private var entryKind: EntryKind = .all
@@ -95,7 +97,7 @@ struct ProjectDetailView: View {
     private var webURL: URL? { APIClient.shared.webURL("/projects/\(project.id)") }
 
     private var tabs: [Tab] {
-        [.overview] + (canFinance ? [.finance] : []) + (canTasks ? [.work] : []) + (canDocs ? [.documents] : [])
+        [.overview] + (canFinance ? [.finance] : []) + (canTasks ? [.work] : []) + (canDocs ? [.documents] : []) + [.reports]
     }
 
     var body: some View {
@@ -115,6 +117,9 @@ struct ProjectDetailView: View {
                     case .work:
                         ProjectWorkTab(projectId: project.id, execution: execution, loaded: loaded, newTask: $newTask, newStage: $newStage,
                                        reload: { await reloadWork() }, toast: { toast = ToastItem(text: $0) })
+                    case .reports:
+                        ProjectReportsTab(projectId: project.id, reports: reports, loaded: loaded, uploading: $uploadingReport,
+                                          reload: { await reloadReports() }, toast: { toast = ToastItem(text: $0) })
                     case .documents:
                         ProjectDocumentsTab(projectId: project.id, documents: documents, loaded: loaded, newDocument: $newDocument) { id in
                             openDoc = DocRef(id: id)
@@ -138,6 +143,12 @@ struct ProjectDetailView: View {
         .task { if !loaded { await load() } }
         .toast($toast)
         .quickLookPreview($report)
+        .sheet(isPresented: $uploadingReport) {
+            UploadReportSheet(projectId: project.id) {
+                toast = ToastItem(text: "رُفع التقرير")
+                Task { await reloadReports() }
+            }
+        }
         .navigationDestination(for: DocRef.self) { ref in DocumentPage(id: ref.id) { Task { await reloadDocs() } } }
         .navigationDestination(item: $openDoc) { ref in DocumentPage(id: ref.id) { Task { await reloadDocs() } } }
         .alert("تعذّر الحفظ", isPresented: Binding(get: { writeError != nil }, set: { if !$0 { writeError = nil } })) {
@@ -268,6 +279,7 @@ struct ProjectDetailView: View {
         case .finance: return "المالية"
         case .work: return "المهام"
         case .documents: return "المستندات"
+        case .reports: return "التقارير"
         }
     }
 
@@ -313,6 +325,10 @@ struct ProjectDetailView: View {
             case .documents:
                 ActionRow {
                     if d { ActionTile(icon: "signature", title: "مستند جديد", primary: true) { newDocument = true } }
+                }
+            case .reports:
+                ActionRow {
+                    if canEditProject { ActionTile(icon: "square.and.arrow.up", title: "رفع تقرير", primary: true) { uploadingReport = true } }
                 }
             }
         }
@@ -387,6 +403,13 @@ struct ProjectDetailView: View {
                 if !start.isEmpty || !end.isEmpty {
                     Label("\(start.isEmpty ? "—" : start) ← \(end.isEmpty ? "مفتوح" : end)", systemImage: "calendar")
                         .font(.footnote).foregroundStyle(Buad.muted)
+                }
+                if let d = detail, !d.originId.isEmpty {
+                    NavigationLink { OpportunityByID(id: d.originId) } label: {
+                        Label("بدأ كفرصة: \(d.originName)" + (d.originQuote.isEmpty ? "" : " · عرض \(Fmt.ltr(d.originQuote))"), systemImage: "target")
+                            .font(.footnote.weight(.medium)).foregroundStyle(Buad.accentInk)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -1276,6 +1299,10 @@ struct ProjectDetailView: View {
         if let x = try? await APIClient.shared.execution(project.id) { execution = x }
     }
 
+    private func reloadReports() async {
+        if let r = try? await APIClient.shared.projectReports(project.id) { reports = r }
+    }
+
     private func reloadDocs() async {
         if let d = try? await APIClient.shared.documents(project.id) { documents = d }
     }
@@ -1289,7 +1316,8 @@ struct ProjectDetailView: View {
         async let e = Self.attempt(tasks) { try await APIClient.shared.execution(id) }
         async let docs = Self.attempt(docsAllowed) { try await APIClient.shared.documents(id) }
         async let invs = Self.attempt(inv) { try await APIClient.shared.salesInvoices(id) }
-        let (dr, fr, sr, er, docr, ir) = await (d, f, s, e, docs, invs)
+        async let reps = Self.attempt(true) { try await APIClient.shared.projectReports(id) }
+        let (dr, fr, sr, er, docr, ir, rr) = await (d, f, s, e, docs, invs, reps)
         var anyFailed = false
         func take<T>(_ r: Loaded<T>) -> T? {
             switch r {
@@ -1306,6 +1334,7 @@ struct ProjectDetailView: View {
         execution = take(er) ?? execution
         documents = take(docr) ?? documents
         invoices = take(ir) ?? invoices
+        reports = take(rr) ?? reports
         failed = anyFailed
         loaded = true
         if !tabs.contains(tab) { tab = .overview }

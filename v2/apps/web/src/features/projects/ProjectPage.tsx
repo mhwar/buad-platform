@@ -71,10 +71,11 @@ import {
 import { ExternalBadge } from "./ExternalBadge";
 import { ProjectDialog } from "./ProjectDialog";
 import { ProjectPulse } from "./ProjectPulse";
+import { ReportsSection } from "./ReportsSection";
 import { StickyProjectBar } from "./StickyProjectBar";
 
 const route = getRouteApi("/projects/$id");
-type Section = "finance" | "documents" | "execution";
+type Section = "finance" | "documents" | "execution" | "reports";
 
 /**
  * Project page, organised by use:
@@ -367,6 +368,12 @@ export function ProjectPage() {
       icon: <ListChecks className="size-4" />,
       hint: "المراحل والمهام والوقت",
     },
+    {
+      value: "reports",
+      label: "التقارير",
+      icon: <FileText className="size-4" />,
+      hint: "تقارير مرفوعة من خارج المنصة",
+    },
   ];
   const canReceive = editMoney && !p.archivedAt && p.status !== "draft" && p.status !== "cancelled";
 
@@ -520,6 +527,25 @@ export function ProjectPage() {
         }
       />
 
+      {q.data.origin && (
+        <p className="mb-3 text-sm text-muted">
+          بدأ هذا المشروع كفرصة:{" "}
+          <Link
+            to="/sales/$id"
+            params={{ id: q.data.origin.opportunity.id }}
+            className="font-medium text-brand hover:underline"
+          >
+            {q.data.origin.opportunity.name}
+          </Link>
+          {q.data.origin.quote && (
+            <>
+              {" "}
+              · عرض السعر <span dir="ltr">{q.data.origin.quote.number}</span>
+            </>
+          )}
+        </p>
+      )}
+
       <ProjectPulse
         projectId={p.id}
         status={p.status}
@@ -555,6 +581,8 @@ export function ProjectPage() {
             />
           ) : view === "documents" ? (
             <DocumentsSection projectId={p.id} canEdit={manager} />
+          ) : view === "reports" ? (
+            <ReportsSection projectId={p.id} canEdit={!!me?.perms.includes("projects.edit")} />
           ) : (
             <ExecutionTab projectId={p.id} />
           )}

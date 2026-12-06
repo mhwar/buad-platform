@@ -256,7 +256,7 @@ const projectRoute = createRoute({
   path: "/projects/$id",
   // ?view= picks the section; the old ?tab= links keep working (they land on finance).
   validateSearch: lenient({
-    view: z.enum(["finance", "documents", "execution"]).optional(),
+    view: z.enum(["finance", "documents", "execution", "reports"]).optional(),
     tab: z.string().optional(),
   }),
   beforeLoad: authed,
