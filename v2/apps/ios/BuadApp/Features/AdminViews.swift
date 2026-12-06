@@ -44,6 +44,7 @@ struct AccountView: View {
     @State private var key: RecoveryKeyStatus?
     @State private var shownKey: String?
     @State private var confirmKey = false
+    @State private var confirmDetach = false
 
     private var canChange: Bool { !current.isEmpty && new.count >= 8 && !busy }
 
@@ -66,6 +67,11 @@ struct AccountView: View {
             Section {
                 Button("خروج من كل الأجهزة الأخرى", role: .destructive) { confirmOthers = true }
             } header: { Text("الأجهزة") } footer: { Text("يبقى هذا الجهاز مسجلاً، ويُطلب الدخول من جديد في غيره.") }
+            Section {
+                Button("فصل هذا الجهاز", role: .destructive) { confirmDetach = true }
+            } header: { Text("هذا الجهاز") } footer: {
+                Text("يبقى التطبيق مسجلاً للدخول ويُفتح بالبصمة أو الوجه. افصل الجهاز فقط لتبديل الحساب أو عند التخلي عنه.")
+            }
             Section {
                 if let key {
                     Text(key.exists ? "لديك مفتاح فعّال منذ \(Fmt.epochDay(key.createdAt))." : "لا يوجد مفتاح بعد.")
@@ -96,6 +102,10 @@ struct AccountView: View {
             Button("إخراج الأجهزة الأخرى", role: .destructive) { Task { await others() } }
             Button("إلغاء", role: .cancel) {}
         } message: { Text("سيلزم تسجيل الدخول من جديد في أي جهاز آخر.") }
+        .confirmationDialog("فصل هذا الجهاز؟", isPresented: $confirmDetach, titleVisibility: .visible) {
+            Button("فصل الجهاز", role: .destructive) { Task { await session.signOut() } }
+            Button("إلغاء", role: .cancel) {}
+        } message: { Text("سيُطلب البريد وكلمة المرور عند الدخول مرة أخرى.") }
         .confirmationDialog("إنشاء مفتاح جديد؟", isPresented: $confirmKey, titleVisibility: .visible) {
             Button("إنشاء", role: .destructive) { Task { await makeKey() } }
             Button("إلغاء", role: .cancel) {}

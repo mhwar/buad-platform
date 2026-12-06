@@ -2,9 +2,8 @@ import SwiftUI
 
 struct MoreView: View {
     @EnvironmentObject private var session: Session
-    @AppStorage("buad.faceid") private var faceID = false
+    @AppStorage("buad.faceid") private var faceID = true
     @AppStorage("buad.theme") private var theme = "system"
-    @State private var confirmSignOut = false
 
     var body: some View {
         NavigationStack {
@@ -87,22 +86,10 @@ struct MoreView: View {
                 } footer: {
                     Text("نفس بيانات الموقع وصلاحيات حسابك.")
                 }
-
-                Section {
-                    Button(role: .destructive) {
-                        confirmSignOut = true
-                    } label: {
-                        Label("تسجيل الخروج", systemImage: "rectangle.portrait.and.arrow.forward")
-                    }
-                }
             }
             .scrollContentBackground(.hidden)
             .background(Buad.canvas.ignoresSafeArea())
             .navigationTitle("المزيد")
-            .confirmationDialog("تسجيل الخروج من هذا الجهاز؟", isPresented: $confirmSignOut, titleVisibility: .visible) {
-                Button("تسجيل الخروج", role: .destructive) { Task { await session.signOut() } }
-                Button("إلغاء", role: .cancel) {}
-            }
         }
     }
 }

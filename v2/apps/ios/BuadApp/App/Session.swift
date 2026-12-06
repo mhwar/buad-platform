@@ -19,7 +19,8 @@ final class Session: ObservableObject {
 
     static let faceIDKey = "buad.faceid"
 
-    var faceIDEnabled: Bool { UserDefaults.standard.bool(forKey: Self.faceIDKey) }
+    /// On unless the person turned it off: the phone stays signed in and Face ID is what opens the app.
+    var faceIDEnabled: Bool { UserDefaults.standard.object(forKey: Self.faceIDKey) as? Bool ?? true }
 
     var me: Me? {
         if case .signedIn(let user) = phase { return user }
@@ -36,6 +37,7 @@ final class Session: ObservableObject {
             if let user = try await APIClient.shared.me() {
                 phase = .signedIn(user)
                 locked = faceIDEnabled
+                Task { await APIClient.shared.renewDeviceToken() }
             } else {
                 phase = .signedOut
             }
@@ -48,6 +50,7 @@ final class Session: ObservableObject {
         let user = try await APIClient.shared.signIn(email: email, password: password)
         notice = nil
         phase = .signedIn(user)
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "buad.renewed")
     }
 
     func signOut() async {

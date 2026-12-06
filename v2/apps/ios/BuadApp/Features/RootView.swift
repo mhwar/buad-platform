@@ -195,10 +195,6 @@ struct LockView: View {
             .buttonStyle(.borderedProminent)
             .tint(Buad.ink)
             .foregroundStyle(Buad.onInk)
-            Button("تسجيل الخروج") { Task { await session.signOut() } }
-                .font(.subheadline)
-                .foregroundStyle(Buad.muted)
-                .frame(minHeight: Buad.tap)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Buad.canvas.ignoresSafeArea())

@@ -22,6 +22,7 @@
 		935E87E79FC6636085968808 /* CompanyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40DA690FF6060648B69B93E7 /* CompanyView.swift */; };
 		2A3711E166FDAE66E2620214 /* Confirm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 812AEA46536EF9D0366B74DD /* Confirm.swift */; };
 		72110C3FB02CF8825168B222 /* CreateSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17D48BA4D194BEF3A480C507 /* CreateSheets.swift */; };
+		BE05FDAFFBD98D333AE4B01D /* DeviceToken.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C0D6155CBC4A18F3AC17A03 /* DeviceToken.swift */; };
 		307EA3EB4C3DF642C99644A8 /* Dock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20D428ECD75E6CF9049A5045 /* Dock.swift */; };
 		15A6CB788C32DD6E85C86BBB /* EntrySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = E718E8BC35421FAA341657FC /* EntrySheet.swift */; };
 		AAE37BFB003E83665741C2FB /* FinanceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F984DF6F04EBA163D323946D /* FinanceModels.swift */; };
@@ -85,6 +86,7 @@
 		40DA690FF6060648B69B93E7 /* CompanyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanyView.swift; sourceTree = "<group>"; };
 		812AEA46536EF9D0366B74DD /* Confirm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Confirm.swift; sourceTree = "<group>"; };
 		17D48BA4D194BEF3A480C507 /* CreateSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateSheets.swift; sourceTree = "<group>"; };
+		3C0D6155CBC4A18F3AC17A03 /* DeviceToken.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceToken.swift; sourceTree = "<group>"; };
 		20D428ECD75E6CF9049A5045 /* Dock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dock.swift; sourceTree = "<group>"; };
 		E718E8BC35421FAA341657FC /* EntrySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntrySheet.swift; sourceTree = "<group>"; };
 		F984DF6F04EBA163D323946D /* FinanceModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceModels.swift; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 				FD0664540D4150EE5C127C37 /* Biometry.swift */,
 				A199A0C1A89CDCF16AC20ADD /* CompanyModels.swift */,
 				812AEA46536EF9D0366B74DD /* Confirm.swift */,
+				3C0D6155CBC4A18F3AC17A03 /* DeviceToken.swift */,
 				F984DF6F04EBA163D323946D /* FinanceModels.swift */,
 				42671CCBC6E8669BCF2A9F27 /* Format.swift */,
 				56F319BE81315C8753BF9390 /* MeetingModels.swift */,
@@ -330,6 +333,7 @@
 				935E87E79FC6636085968808 /* CompanyView.swift in Sources */,
 				2A3711E166FDAE66E2620214 /* Confirm.swift in Sources */,
 				72110C3FB02CF8825168B222 /* CreateSheets.swift in Sources */,
+				BE05FDAFFBD98D333AE4B01D /* DeviceToken.swift in Sources */,
 				307EA3EB4C3DF642C99644A8 /* Dock.swift in Sources */,
 				15A6CB788C32DD6E85C86BBB /* EntrySheet.swift in Sources */,
 				AAE37BFB003E83665741C2FB /* FinanceModels.swift in Sources */,
@@ -458,7 +462,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.11.0;
+				MARKETING_VERSION = 0.12.0;
 				PRODUCT_BUNDLE_IDENTIFIER = sa.buad.app;
 				PRODUCT_NAME = BuadApp;
 				SDKROOT = iphoneos;
@@ -481,7 +485,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.11.0;
+				MARKETING_VERSION = 0.12.0;
 				PRODUCT_BUNDLE_IDENTIFIER = sa.buad.app;
 				PRODUCT_NAME = BuadApp;
 				SDKROOT = iphoneos;
