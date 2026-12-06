@@ -714,6 +714,8 @@ export const productRequests = sqliteTable(
      * tasks, and restored — not created again — when the opportunity is converted. "" = none.
      */
     draftProjectId: text("draft_project_id").notNull().default(""),
+    /** JSON: «تجهيز العقد» — the contract settings the project starts with once this is won ("{}" = none). */
+    contractDraft: text("contract_draft").notNull().default("{}"),
     /** Hash of (ip, org, day): only used to limit abuse, never shown. */
     ipHash: text("ip_hash").notNull().default(""),
     createdAt: integer("created_at").notNull().default(now),

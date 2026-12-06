@@ -1,0 +1,1 @@
+ALTER TABLE `product_requests` ADD `contract_draft` text DEFAULT '{}' NOT NULL;

@@ -58,6 +58,7 @@ import { assigneesQuery } from "../tasks/queries";
 import { send } from "../team/queries";
 import { RecordMeetings } from "../workspace/RecordMeetings";
 import { opportunityQuery, QUOTE_LABEL, type Quote } from "./api";
+import { ContractPrep } from "./ContractPrep";
 import { ConvertQuoteDialog } from "./ConvertQuoteDialog";
 import { QuoteDialog } from "./QuoteDialog";
 import { FollowUpDialog } from "./SalesPage";
@@ -67,7 +68,7 @@ const route = getRouteApi("/sales/$id");
 const FUNNEL: RequestStatus[] = ["new", "contacted", "quoted", "negotiating", "won"];
 const QUOTE_TONE = { draft: "gray", sent: "blue", accepted: "green", rejected: "red" } as const;
 const addDays = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
-type Tab = "activity" | "quotes" | "details";
+type Tab = "activity" | "quotes" | "contract" | "details";
 
 /**
  * One opportunity, followed to the close — laid out like the project page:
@@ -294,6 +295,7 @@ export function OpportunityPage() {
             items={[
               { value: "activity", label: "النشاط" },
               { value: "quotes", label: `عروض الأسعار (${quotes.length})` },
+              ...(o.status !== "lost" ? [{ value: "contract" as Tab, label: "تجهيز العقد" }] : []),
               { value: "details", label: "التفاصيل" },
             ]}
           />
@@ -387,6 +389,13 @@ export function OpportunityPage() {
                 ))}
               </ul>
             </section>
+          )}
+          {tab === "contract" && o.status !== "lost" && (
+            <ContractPrep
+              id={o.id}
+              canEdit={edit}
+              valueRiyals={accepted ? accepted.totals.net : o.value}
+            />
           )}
           {tab === "details" && <Details o={o} edit={edit} onSave={(notes) => patch({ notes })} />}
         </div>

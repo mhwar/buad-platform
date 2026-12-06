@@ -534,6 +534,7 @@ struct OpportunityView: View {
     @State private var quoting = false
     @State private var editing = false
     @State private var pricing = false
+    @State private var preparing = false
 
     private var canEdit: Bool { session.me?.can("sales.edit") ?? false }
     private var o: Opportunity { detail?.opportunity ?? preview }
@@ -566,6 +567,11 @@ struct OpportunityView: View {
                 Task { await load() }
             }
             .presentationDetents([.medium, .large])
+        }
+        .sheet(isPresented: $preparing) {
+            ContractPrepSheet(opportunityId: id, valueHalalas: o.value) {
+                toast = ToastItem(text: "حُفظ تجهيز العقد")
+            }
         }
         .sheet(isPresented: $pricing) {
             PriceOpportunitySheet(opportunity: o) {
@@ -668,6 +674,7 @@ struct OpportunityView: View {
                 if canEdit && o.isOpen {
                     ActionTile(icon: "plus.bubble", title: "تسجيل تواصل", primary: true) { logging = true }
                     ActionTile(icon: "doc.badge.plus", title: "عرض سعر") { quoting = true }
+                    ActionTile(icon: "slider.horizontal.3", title: "تجهيز العقد") { preparing = true }
                 }
                 if canEdit {
                     ActionMenuTile(icon: "arrow.left.arrow.right", title: "الحالة", detail: Sales.stage(o.status).label) {

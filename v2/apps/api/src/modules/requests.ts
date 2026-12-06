@@ -1,4 +1,5 @@
 import { normalizeName, type PricingIn, priceQuote } from "@buad/domain";
+import { contractDraftInput } from "@buad/schema/contract-draft";
 import { opportunityActivityInput } from "@buad/schema/crm";
 import { clients, crmActivities, productRequests, products, quotes, users } from "@buad/schema/db";
 import { opportunityInput, REQUEST_STATUSES, requestPatch } from "@buad/schema/products";
@@ -8,8 +9,10 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireAuth, requireRW, type Vars } from "../auth/middleware";
 import type { Db } from "../auth/service";
+import { audit } from "./audit";
 import { findSimilarName } from "./clients";
 import { newId, nowSec } from "./common";
+import { applyContractDraft, draftValues, feeKeys, readDraft } from "./contract-draft";
 import { loadVatRate } from "./finance";
 import { notify } from "./notifications";
 import { clientFromLead, ensureClient, moveStage, touchClient } from "./opportunity";
@@ -17,6 +20,7 @@ import { pricingOf } from "./products";
 import { insertProject, liveClient, restoreDraftProject } from "./projects";
 import { shapeQuote } from "./quotes";
 import { resolveServiceLink } from "./service-link";
+import { copyStagesFromService } from "./tasks";
 
 /** «الطلبات»: quote requests from the website or logged by staff. Owner and managers only. */
 type Env = { Bindings: { JWT_SECRET: string }; Variables: Vars };
@@ -459,6 +463,57 @@ requestsApp
   })
 
   // Request → client (new, or an existing one) + a draft project carrying the quoted price.
+  // «تجهيز العقد»: the contract settings the project starts with once this is won. The fees are the
+  // organisation's own cut, so only people who edit finance see or change them.
+  .get("/:id/contract", async (c) => {
+    const db = c.get("db");
+    const me = c.get("user");
+    const [row] = await db
+      .select()
+      .from(productRequests)
+      .where(and(eq(productRequests.id, c.req.param("id")), eq(productRequests.orgId, me.orgId)))
+      .limit(1);
+    if (!row) return c.json({ ok: false, error: "not_found" }, 404);
+    const canFees = me.perms.includes("finance.edit");
+    const saved = readDraft(row.contractDraft);
+    const values: Record<string, unknown> = await draftValues(db, me.orgId, saved);
+    if (!canFees) for (const k of feeKeys) delete values[k];
+    return c.json({
+      ok: true,
+      converted: !!row.projectId,
+      saved: Object.keys(saved).length > 0,
+      canFees,
+      value: row.valueHalalas,
+      values,
+    });
+  })
+
+  .put("/:id/contract", zValidator("json", contractDraftInput), async (c) => {
+    const db = c.get("db");
+    const me = c.get("user");
+    const [row] = await db
+      .select()
+      .from(productRequests)
+      .where(and(eq(productRequests.id, c.req.param("id")), eq(productRequests.orgId, me.orgId)))
+      .limit(1);
+    if (!row) return c.json({ ok: false, error: "not_found" }, 404);
+    if (row.projectId) return c.json({ ok: false, error: "already_converted" }, 409);
+    const input: Record<string, unknown> = { ...c.req.valid("json") };
+    if (!me.perms.includes("finance.edit")) for (const k of feeKeys) delete input[k];
+    const next = { ...readDraft(row.contractDraft), ...input };
+    await db
+      .update(productRequests)
+      .set({ contractDraft: JSON.stringify(next), updatedBy: me.id, updatedAt: nowSec() })
+      .where(eq(productRequests.id, row.id));
+    await audit(db, me, {
+      entity: "request",
+      entityId: row.id,
+      action: "contract_draft",
+      summary: `حدّث تجهيز العقد للفرصة «${row.entity || row.name}»`,
+    });
+    return c.json({ ok: true });
+  })
+
   .post("/:id/convert", zValidator("json", convertInput), async (c) => {
     const v = c.req.valid("json");
     const db = c.get("db");
@@ -532,6 +587,11 @@ requestsApp
         svc,
       ));
     row.clientId = clientId;
+    // A project made now starts with what was prepared on the opportunity (a restored draft keeps its own).
+    if (!restored) {
+      await applyContractDraft(db, me, project.id, row.contractDraft);
+      await copyStagesFromService(db, me.orgId, { id: project.id, productId: svc.productId });
+    }
     await moveStage(db, me, row, "won", { clientId, projectId: project.id });
     return c.json({ ok: true, clientId, projectId: project.id, number: project.number }, 201);
   });
