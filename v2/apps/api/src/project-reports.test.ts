@@ -120,8 +120,8 @@ beforeEach(async () => {
   }
 });
 
-const newProject = async () => {
-  const cl = (await call("adm", "POST", "/api/clients", { name: "جمعية" })).body.id;
+const newProject = async (name = "جمعية") => {
+  const cl = (await call("adm", "POST", "/api/clients", { name })).body.id;
   return (
     await call("adm", "POST", "/api/projects", { clientId: cl, name: "م", expectedValue: 1000 })
   ).body.id as string;
@@ -147,7 +147,7 @@ describe("project reports", () => {
     const bytes = new TextEncoder().encode("%PDF-1.7\n%%EOF");
     expect((await upload("adm", p, q, bytes)).status).toBe(409);
     await call("adm", "POST", `/api/documents/${doc}/status`, { to: "approved", version: 1 });
-    expect((await upload("adm", await newProject(), q, bytes)).status).toBe(409);
+    expect((await upload("adm", await newProject("شركة المستقبل"), q, bytes)).status).toBe(409);
     expect((await upload("adm", p, q, HTML)).status).toBe(415);
     const up = await upload("adm", p, q, bytes);
     expect(up.status).toBe(201);
