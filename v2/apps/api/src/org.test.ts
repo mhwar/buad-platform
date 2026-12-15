@@ -241,7 +241,17 @@ describe("share links (إرسال)", () => {
       "خطاب",
     );
 
-    const share = (await call("adm", "GET", `/api/documents/${id}/shares`)).body.items[0];
+    await call("adm", "POST", `/api/documents/${id}/status`, { to: "approved", version: 5 });
+    const second = (await call("adm", "POST", `/api/documents/${id}/shares`, {})).body.path;
+    expect(((await (await open("/api/public" + second)).json()) as J).document.title).toBe(
+      "مسودة جديدة",
+    );
+    expect(((await (await open(`/api/public/s/${token}`)).json()) as J).document.title).toBe(
+      "خطاب",
+    );
+    const share = (await call("adm", "GET", `/api/documents/${id}/shares`)).body.items.find(
+      (i: J) => i.views === 2,
+    );
     await call("adm", "DELETE", `/api/documents/${id}/shares/${share.id}`);
     expect((await open(`/api/public/s/${token}`)).status).toBe(404);
     expect(

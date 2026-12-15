@@ -87,6 +87,7 @@ beforeEach(async () => {
   ]);
   const pw = await hashPassword("password-123");
   await ctx.db.insert(users).values([
+    { id: "second", orgId: "o1", email: "second@a.sa", role: "admin", passwordHash: pw },
     { id: "adm", orgId: "o1", email: "adm@a.sa", role: "admin", passwordHash: pw },
     { id: "m1", orgId: "o1", email: "m1@a.sa", role: "member", passwordHash: pw },
     { id: "x", orgId: "o2", email: "x@b.sa", role: "owner", passwordHash: pw },
@@ -100,6 +101,7 @@ beforeEach(async () => {
     },
   ]);
   for (const [w, e] of [
+    ["second", "second@a.sa"],
     ["adm", "adm@a.sa"],
     ["m1", "m1@a.sa"],
     ["x", "x@b.sa"],
@@ -118,14 +120,72 @@ beforeEach(async () => {
   }
 });
 
-const newProject = async () => {
-  const cl = (await call("adm", "POST", "/api/clients", { name: "جمعية" })).body.id;
+const newProject = async (name = "جمعية") => {
+  const cl = (await call("adm", "POST", "/api/clients", { name })).body.id;
   return (
     await call("adm", "POST", "/api/projects", { clientId: cl, name: "م", expectedValue: 1000 })
   ).body.id as string;
 };
 
 describe("project reports", () => {
+  it("locks signed originals, pins a project approval and requires independent review", async () => {
+    const p = await newProject();
+    const doc = (
+      await call("adm", "POST", `/api/projects/${p}/documents`, {
+        kind: "contract",
+        template: "blank",
+      })
+    ).body.id;
+    const q = {
+      title: "عقد",
+      kind: "signed",
+      documentId: doc,
+      documentVersion: "2",
+      date: "2026-01-02",
+      fileName: "signed.pdf",
+    };
+    const bytes = new TextEncoder().encode("%PDF-1.7\n%%EOF");
+    expect((await upload("adm", p, q, bytes)).status).toBe(409);
+    await call("adm", "POST", `/api/documents/${doc}/status`, { to: "approved", version: 1 });
+    expect((await upload("adm", await newProject("شركة المستقبل"), q, bytes)).status).toBe(409);
+    expect((await upload("adm", p, q, HTML)).status).toBe(415);
+    const up = await upload("adm", p, q, bytes);
+    expect(up.status).toBe(201);
+    const base = `/api/projects/${p}/reports`;
+    const file = base + "/" + up.body.id;
+    const row = (await call("adm", "GET", base)).body.items[0];
+    expect(row).toMatchObject({
+      review: "pending",
+      documentId: doc,
+      approvalId: expect.any(String),
+      digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect((await call("adm", "DELETE", file)).status).toBe(409);
+    expect((await call("x", "GET", file + "/file")).status).toBe(404);
+    const verify = (who: string) => call(who, "POST", file + "/review", { decision: "verified" });
+    expect((await verify("adm")).status).toBe(403);
+    expect((await verify("second")).status).toBe(200);
+    expect((await verify("second")).status).toBe(409);
+    expect((await call("adm", "GET", base)).body.items[0]).toMatchObject({
+      review: "verified",
+      reviewedBy: "second",
+    });
+    expect((await call("adm", "GET", file + "/file")).status).toBe(200);
+    expect(files.size()).toBe(1);
+  });
+  it("accepts external contract references and keeps rejected annexes immutable", async () => {
+    const p = await newProject();
+    const q = { kind: "annex", title: "ملحق", date: "2026-01-03", fileName: "a.pdf" };
+    const bytes = new TextEncoder().encode("%PDF-1.7\n%%EOF");
+    expect((await upload("adm", p, q, bytes)).status).toBe(400);
+    const up = await upload("adm", p, { ...q, reference: "EXT-42" }, bytes);
+    const path = `/api/projects/${p}/reports/${up.body.id}`;
+    expect((await call("second", "POST", path + "/review", { decision: "rejected" })).status).toBe(
+      200,
+    );
+    expect((await call("adm", "DELETE", path)).status).toBe(409);
+    expect(files.size()).toBe(1);
+  });
   it("uploads a PDF, lists it without storage details, and serves it as a download", async () => {
     const pid = await newProject();
     const up = await upload(

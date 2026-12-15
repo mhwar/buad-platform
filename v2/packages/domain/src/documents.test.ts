@@ -89,7 +89,7 @@ describe("variables", () => {
     expect(v.party_b_id?.value).toBe("1118");
     expect(v.party_b_address?.value).toBe("أبها"); // address empty → city, like v1
     expect(v.party_a_rep_name).toEqual({ value: "سلطان عسيري", source: "org" });
-    expect(v.contract_amount).toEqual({ value: "65,000", source: "finance" });
+    expect(v.contract_amount).toEqual({ value: "65,000.40", source: "finance" });
     expect(v.contract_no).toEqual({ value: "CON-2026-007", source: "finance" });
     expect(v.contract_date_gregorian).toEqual({ value: "2025-03-01", source: "finance" });
     expect(v.subject?.value).toBe("أكاديمية ق");
@@ -105,7 +105,10 @@ describe("variables", () => {
         for (const s of segments(c.content, values))
           if ("key" in s && s.key !== "party_b_tax")
             expect(s.empty, `${c.key}: ${s.key}`).toBe(false);
-    expect(values.contract_amount_words?.value).toBe("خمسة وستون ألفاً");
+    expect(values.contract_amount_words?.value).toBe("خمسة وستون ألفاً و40/100");
+    expect(
+      resolveVariables({ contract_amount: "14,197.52" }, ctx).contract_amount_words?.value,
+    ).toContain("52/100");
     expect(values.contract_date_hijri?.value).toBe("1 رمضان 1446");
     expect(values.cashback_amount?.value).toBe("3,250");
   });

@@ -21,6 +21,7 @@ import {
   RETAINED_CATS,
 } from "./enums";
 import { PRODUCT_STATUSES, REQUEST_STATUSES } from "./products";
+import { REPORT_KINDS } from "./reports";
 
 export { CLIENT_TYPES, PROJECT_STATUSES, PROJECT_TYPES };
 
@@ -460,6 +461,7 @@ export const documentVersions = sqliteTable(
 export const documentShares = sqliteTable(
   "document_shares",
   {
+    frozen: text("frozen"),
     id: text("id").primaryKey(),
     orgId: text("org_id")
       .notNull()
@@ -1313,9 +1315,14 @@ export const projectReports = sqliteTable(
       .notNull()
       .references(() => projects.id),
     title: text("title").notNull(),
-    kind: text("kind", { enum: ["progress", "final", "other"] })
-      .notNull()
-      .default("progress"),
+    documentId: text("document_id").references(() => documents.id),
+    approvalId: text("approval_id").references(() => documentVersions.id),
+    reference: text("reference").notNull().default(""),
+    digest: text("digest").notNull().default(""),
+    review: text("review", { enum: ["pending", "verified", "rejected"] }),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: integer("reviewed_at"),
+    kind: text("kind", { enum: REPORT_KINDS }).notNull().default("progress"),
     /** The day the report is dated (YYYY-MM-DD), "" = not given. */
     reportDate: text("report_date").notNull().default(""),
     note: text("note").notNull().default(""),

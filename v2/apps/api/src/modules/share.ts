@@ -2,7 +2,7 @@ import { resolveVariables } from "@buad/domain";
 import { documentShares, documents, documentVersions, projects } from "@buad/schema/db";
 import { layoutSchema } from "@buad/schema/documents";
 import { zValidator } from "@hono/zod-validator";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lte, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireAuth, requirePerm, type Vars } from "../auth/middleware";
@@ -16,7 +16,7 @@ import { type BrowserBinding, pdfResponse, renderPdf } from "./pdf";
 /* ─────────────────────────────────────────────────────────────────────────────
  * Share links: an approved document sent to someone outside the platform.
  *  - the link carries a random 256-bit token; only its SHA-256 is stored
- *  - it shows the last APPROVED version (a reopened draft never leaks), read-only
+ *  - it shows the version frozen at issue (a reopened draft never leaks), read-only
  *  - it expires (7 or 30 days) and can be revoked; views are counted
  * ──────────────────────────────────────────────────────────────────────────── */
 
@@ -71,12 +71,11 @@ export const documentSharesApp = new Hono<Env>()
     const found = await loadDoc(db, me, c.req.param("docId") ?? "");
     if (!found) return c.json({ ok: false, error: "not_found" }, 404);
     // Only what was approved can leave the platform.
-    const [approved] = await db
-      .select({ n: sql<number>`count(*)` })
-      .from(documentVersions)
-      .where(eq(documentVersions.documentId, found.doc.id));
-    if (found.doc.status !== "approved" || !approved?.n)
-      return c.json({ ok: false, error: "not_approved" }, 409);
+    const frozen =
+      found.doc.status === "approved"
+        ? await freezeShare(db, me.orgId, found.doc.id, nowSec())
+        : null;
+    if (!frozen) return c.json({ ok: false, error: "not_approved" }, 409);
     const { days, channel } = c.req.valid("json");
     const token = newToken();
     const t = nowSec();
@@ -84,6 +83,7 @@ export const documentSharesApp = new Hono<Env>()
       id: newId("shr"),
       orgId: me.orgId,
       documentId: found.doc.id,
+      frozen: JSON.stringify(frozen),
       tokenHash: await sha256Hex(token),
       channel,
       createdBy: me.id,
@@ -119,7 +119,11 @@ async function liveShare(db: Db, token: string) {
     .where(eq(documentShares.tokenHash, await sha256Hex(token)))
     .limit(1);
   if (!s || s.revokedAt || s.expiresAt <= nowSec()) return null;
-  return s;
+  // Old links have no pin. Resolve only approvals that already existed at issuance.
+  const frozen = s.frozen
+    ? (JSON.parse(s.frozen) as NonNullable<Awaited<ReturnType<typeof freezeShare>>>)
+    : await freezeShare(db, s.orgId, s.documentId, s.createdAt);
+  return frozen ? { ...s, frozen } : null;
 }
 
 type Snapshot = {
@@ -149,7 +153,7 @@ async function approvedView(db: Db, orgId: string, documentId: string, raw: stri
   const [project] = row
     ? await db.select().from(projects).where(eq(projects.id, row.projectId)).limit(1)
     : [];
-  if (!row || !project) return { document: snap.document, values: {} };
+  if (!row || !project || row.status !== "approved" || row.version !== 1) return null;
   const variables = JSON.parse(row.variables) as Record<string, string>;
   return {
     document: {
@@ -161,6 +165,38 @@ async function approvedView(db: Db, orgId: string, documentId: string, raw: stri
     },
     values: resolveVariables(variables, await buildContext(db, project, orgId)),
   };
+}
+
+async function freezeShare(db: Db, orgId: string, documentId: string, at: number) {
+  const [ver] = await db
+    .select()
+    .from(documentVersions)
+    .where(and(eq(documentVersions.documentId, documentId), lte(documentVersions.approvedAt, at)))
+    .orderBy(desc(documentVersions.version))
+    .limit(1);
+  if (!ver) return null;
+  const snap = await approvedView(db, orgId, documentId, ver.snapshot);
+  if (!snap) return null;
+  const [row] = await db
+    .select({
+      outgoingNo: documents.outgoingNo,
+      outgoingAt: documents.outgoingAt,
+      projectNumber: projects.number,
+    })
+    .from(documents)
+    .innerJoin(projects, eq(projects.id, documents.projectId))
+    .where(and(eq(documents.id, documentId), eq(documents.orgId, orgId)));
+  if (!row) return null;
+  const profile = await loadOrgProfile(db, orgId);
+  const org = {
+    name: profile.name,
+    assets: Object.fromEntries(ASSET_FIELDS.map((f) => [f, profile[f]])),
+  };
+  const outgoing =
+    row.outgoingNo && row.outgoingAt && row.outgoingAt <= at && row.outgoingAt >= ver.approvedAt
+      ? row.outgoingNo + " / " + row.projectNumber
+      : "";
+  return { snap, org, outgoing, approvedAt: ver.approvedAt };
 }
 
 export const publicShareApp = new Hono<Env>()
@@ -176,38 +212,24 @@ export const publicShareApp = new Hono<Env>()
     const token = c.req.param("token");
     const share = await liveShare(db, token);
     if (!share) return c.json({ ok: false, error: "not_found" }, 404);
-    const [ver] = await db
-      .select()
-      .from(documentVersions)
-      .where(eq(documentVersions.documentId, share.documentId))
-      .orderBy(desc(documentVersions.version))
-      .limit(1);
-    const [row] = await db
-      .select({ outgoingNo: documents.outgoingNo, projectNumber: projects.number })
-      .from(documents)
-      .innerJoin(projects, eq(projects.id, documents.projectId))
-      .where(eq(documents.id, share.documentId))
-      .limit(1);
-    if (!ver || !row) return c.json({ ok: false, error: "not_found" }, 404);
+    const { snap, org, outgoing, approvedAt } = share.frozen;
     // The PDF renderer opens the page too; that is not a view by the recipient.
     if (c.req.query("render") !== "1")
       await db
         .update(documentShares)
         .set({ views: sql`${documentShares.views} + 1`, lastViewedAt: nowSec() })
         .where(eq(documentShares.id, share.id));
-    const snap = await approvedView(db, share.orgId, share.documentId, ver.snapshot);
-    const org = await loadOrgProfile(db, share.orgId);
     const base = `/api/public/s/${token}/assets/`;
     const urls = Object.fromEntries(
-      ASSET_FIELDS.map((f) => [f, org[f] ? `${base}${org[f]}` : ""]),
+      ASSET_FIELDS.map((f) => [f, org.assets[f] ? `${base}${org.assets[f]}` : ""]),
     ) as Record<string, string>;
     return c.json({
       ok: true,
       document: snap.document,
       values: snap.values,
       org: { name: org.name, urls },
-      outgoing: row.outgoingNo ? `${row.outgoingNo} / ${row.projectNumber}` : "",
-      approvedAt: ver.approvedAt,
+      outgoing,
+      approvedAt,
       expiresAt: share.expiresAt,
     });
   })
@@ -219,14 +241,12 @@ export const publicShareApp = new Hono<Env>()
     const share = await liveShare(db, token);
     if (!share) return c.json({ ok: false, error: "not_found" }, 404);
     if (!c.env.BROWSER) return c.json({ ok: false, error: "pdf_unavailable" }, 503);
-    const [row] = await db
-      .select({ number: documents.number })
-      .from(documents)
-      .where(eq(documents.id, share.documentId))
-      .limit(1);
     try {
       const url = new URL(`/s/${token}?render=1`, c.req.url).toString();
-      return pdfResponse(await renderPdf(c.env.BROWSER, url), row?.number ?? "document");
+      return pdfResponse(
+        await renderPdf(c.env.BROWSER, url),
+        share.frozen.snap.document.number || "document",
+      );
     } catch {
       return c.json({ ok: false, error: "pdf_unavailable" }, 503);
     }
@@ -238,22 +258,18 @@ export const publicShareApp = new Hono<Env>()
     const share = await liveShare(db, c.req.param("token"));
     if (!share) return c.json({ ok: false, error: "not_found" }, 404);
     const id = c.req.param("assetId");
-    const [ver] = await db
-      .select({ snapshot: documentVersions.snapshot })
-      .from(documentVersions)
-      .where(eq(documentVersions.documentId, share.documentId))
-      .orderBy(desc(documentVersions.version))
-      .limit(1);
-    const layout = ver
-      ? (await approvedView(db, share.orgId, share.documentId, ver.snapshot)).document.layout
-      : {};
-    const org = await loadOrgProfile(db, share.orgId);
+    const {
+      org,
+      snap: {
+        document: { layout },
+      },
+    } = share.frozen;
     const allowed = new Set(
       [
         layout.headerAsset,
         layout.footerAsset,
         layout.stampAsset,
-        ...ASSET_FIELDS.map((f) => org[f]),
+        ...ASSET_FIELDS.map((f) => org.assets[f]),
       ].filter(Boolean),
     );
     if (!allowed.has(id)) return c.json({ ok: false, error: "not_found" }, 404);

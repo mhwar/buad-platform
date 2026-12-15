@@ -91,8 +91,17 @@ export function initialVariables(ctx: DocContext): Resolved {
   );
   put("contract_city", c?.city || "الرياض", c?.city ? "client" : "default");
   put("signature_city", c?.city || "الرياض", c?.city ? "client" : "default");
-  const amount = Math.round(f?.grossTotal ?? 0);
-  put("contract_amount", amount ? amount.toLocaleString("en-US") : "", "finance");
+  const amount = Math.round((f?.grossTotal ?? 0) * 100) / 100;
+  put(
+    "contract_amount",
+    amount
+      ? amount.toLocaleString("en-US", {
+          minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+          maximumFractionDigits: 2,
+        })
+      : "",
+    "finance",
+  );
   put("subject", ctx.project?.name, "project");
   put("contract_no", f?.contractNo, f?.contractNo ? "finance" : "default");
   put("currency", "ر.س", "default");
@@ -130,7 +139,7 @@ export function resolveVariables(stored: Record<string, string>, ctx: DocContext
 
   const amount = Number.parseFloat((stored.contract_amount ?? "").replace(/,/g, ""));
   out.contract_amount_words = {
-    value: Number.isFinite(amount) ? numberToArabicWords(amount) : "",
+    value: Number.isFinite(amount) ? moneyWords(amount) : "",
     source: "computed",
   };
   const dv = (stored.duration_months ?? "").trim();
@@ -268,6 +277,15 @@ function under1000(x: number): string {
   const h = HUNDREDS[Math.floor(x / 100)] ?? "";
   const r = under1000(x % 100);
   return r ? `${h} و${r}` : h;
+}
+
+function moneyWords(amount: number) {
+  const total = Math.round(amount * 100);
+  const whole = numberToArabicWords(Math.floor(total / 100));
+  const remainder = total % 100;
+  return remainder > 0
+    ? (whole || "صفر") + " و" + String(remainder).padStart(2, "0") + "/100"
+    : whole;
 }
 
 /** Arabic words for a whole number (v1 _numToArabic, extended to billions). Rounds like v1. */

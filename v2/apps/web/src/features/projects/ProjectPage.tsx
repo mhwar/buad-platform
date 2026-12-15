@@ -134,7 +134,7 @@ export function ProjectPage() {
 
   const { project: p, client, service } = q.data;
   // Counts on the section switcher: how many documents, how much of the work is done.
-  const docCount = docs.data?.length ?? 0;
+
   const exStages = execution.data?.stages ?? [];
   const exTasks = execution.data?.tasks ?? [];
   const workLabel = exStages.length
@@ -148,7 +148,8 @@ export function ProjectPage() {
   // An external project keeps full books of its own; they never reach a company figure.
   const external = !!p.external;
   const editMoney = manager && !closed;
-  const view: Section = section;
+  // Keep old bookmarked report links working.
+  const view: Section = section === "reports" ? "documents" : section;
   const canDelete = !!me?.perms.includes("projects.delete");
   const canArchive = !!me?.perms.includes("projects.archive");
   const canTeam = !!me?.perms.includes("team.view") && !!me?.perms.includes("projects.edit");
@@ -358,21 +359,15 @@ export function ProjectPage() {
     { value: "finance", label: "المالية", icon: <Wallet className="size-4" /> },
     {
       value: "documents",
-      label: docCount ? `المستندات (${docCount})` : "المستندات",
+      label: "ملف المشروع",
       icon: <FileText className="size-4" />,
-      hint: "العقود والخطابات",
+      hint: "العقود والخطابات والملفات المرفوعة",
     },
     {
       value: "execution",
       label: workLabel ? `التنفيذ (${workLabel})` : "التنفيذ",
       icon: <ListChecks className="size-4" />,
       hint: "المراحل والمهام والوقت",
-    },
-    {
-      value: "reports",
-      label: "التقارير",
-      icon: <FileText className="size-4" />,
-      hint: "تقارير مرفوعة من خارج المنصة",
     },
   ];
   const canReceive = editMoney && !p.archivedAt && p.status !== "draft" && p.status !== "cancelled";
@@ -580,9 +575,25 @@ export function ProjectPage() {
               setAdding={setAdding}
             />
           ) : view === "documents" ? (
-            <DocumentsSection projectId={p.id} canEdit={manager} />
-          ) : view === "reports" ? (
-            <ReportsSection projectId={p.id} canEdit={!!me?.perms.includes("projects.edit")} />
+            <>
+              {me?.perms.includes("documents.view") && (
+                <DocumentsSection
+                  projectId={p.id}
+                  canEdit={!p.archivedAt && me.perms.includes("documents.edit")}
+                />
+              )}
+              <ReportsSection
+                projectId={p.id}
+                canEdit={!p.archivedAt && !!me?.perms.includes("projects.edit")}
+                canSign={
+                  !!me?.perms.includes("documents.edit") && !!me?.perms.includes("documents.view")
+                }
+                contracts={
+                  docs.data?.filter((d) => d.kind === "contract" && d.status === "approved") ?? []
+                }
+                userId={me?.id ?? ""}
+              />
+            </>
           ) : (
             <ExecutionTab projectId={p.id} />
           )}

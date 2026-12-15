@@ -192,7 +192,11 @@ enum Vocabulary {
 
     /// DOC_KIND_LABELS and DOC_STATUS_LABELS (packages/schema/src/documents.ts) with the website's tones.
     /// REPORT_KIND_LABELS (packages/schema/src/reports.ts).
-    static func reportKind(_ key: String) -> String { key == "final" ? "تقرير ختامي" : key == "other" ? "أخرى" : "تقرير دوري" }
+    static let fileKinds = ["progress", "final", "signed", "annex", "incoming", "minutes", "delivery", "other"]
+    static func reportKind(_ key: String) -> String {
+        ["progress": "تقرير دوري", "final": "تقرير ختامي", "signed": "عقد موقّع", "annex": "ملحق موقّع",
+         "incoming": "خطاب وارد", "minutes": "محضر", "delivery": "إثبات تسليم"][key] ?? "مرفق آخر"
+    }
 
     static func docKind(_ key: String) -> String { key == "contract" ? "عقد" : key == "letter" ? "خطاب" : key }
 

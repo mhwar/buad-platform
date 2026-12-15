@@ -71,3 +71,36 @@ test("«البيانات» downloads a full copy of the organisation's records",
   expect(data.counts.clients).toBeGreaterThan(0);
   await expect(page.getByText(/آخر تنزيل/)).toBeVisible();
 });
+
+test("project file keeps a signed PDF pending and read-only for its uploader", async ({
+  page,
+  api,
+}) => {
+  const { projectId } = await clientWithProject(api);
+  const { id } = await api<{ id: string }>("POST", `/api/projects/${projectId}/documents`, {
+    kind: "contract",
+    template: "blank",
+    title: "عقد البرنامج",
+  });
+  await api("POST", `/api/documents/${id}/status`, { to: "approved", version: 1 });
+  await page.goto(`/projects/${projectId}?view=reports`);
+  await expect(page.getByRole("heading", { name: "العقود والخطابات" })).toBeVisible();
+  await page.getByRole("button", { name: "رفع ملف" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("select").first().selectOption("signed");
+  await dialog.locator("input[type=file]").setInputFiles({
+    name: "contract.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.7\n%%EOF"),
+  });
+  await dialog.locator("input[type=date]").fill("2026-02-12");
+  await dialog.locator("select").last().selectOption(id);
+  await dialog.getByRole("button", { name: "رفع", exact: true }).click();
+  await expect(page.getByText("قيد التحقق", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "تأكيد التحقق" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "حذف contract" })).toHaveCount(0);
+  await page.getByLabel("تصفية الملفات").selectOption("final");
+  await expect(page.getByText("قيد التحقق", { exact: true })).toHaveCount(0);
+  await page.getByLabel("تصفية الملفات").selectOption("signed");
+  await expect(page.getByRole("link", { name: "تنزيل contract" })).toBeVisible();
+});

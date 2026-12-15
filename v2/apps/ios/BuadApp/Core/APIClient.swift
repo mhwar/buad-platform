@@ -32,6 +32,9 @@ enum APIError: Error, Equatable {
         case .rejected(let code):
             if let q = QuoteVocabulary.error(code) ?? ProjectVocabulary.error(code) ?? MeetingVocabulary.error(code) ?? CompanyVocabulary.error(code) ?? AdminVocabulary.error(code) { return q }
             switch code {
+            case "contract_changed": return "تغيّرت نسخة العقد. حدّث الصفحة واختر عقدًا معتمدًا."
+            case "signed_pdf_required": return "أرفق أصلًا مكتملًا بصيغة PDF."
+            case "integrity_error": return "تعذّر التحقق من سلامة الأصل."
             case "end_before_start": return "تاريخ الاستحقاق قبل تاريخ البداية."
             case "not_found": return "لم يعد هذا العنصر موجوداً أو لا تملك صلاحية الوصول إليه."
             case "not_pending": return "سُجّلت هذه الدفعة من قبل. اسحب للتحديث."
@@ -365,13 +368,18 @@ final class APIClient: @unchecked Sendable {
     }
 
     /// The file's own bytes are the body; its description travels in the query string, as on the website.
-    func uploadProjectReport(_ projectId: String, data: Data, fileName: String, title: String, kind: String, date: String, note: String) async throws {
+    func uploadProjectReport(_ projectId: String, data: Data, fileName: String, title: String, kind: String, date: String, note: String, reference: String, documentId: String, version: Int) async throws {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
         func q(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
-        let query = ["title": title, "kind": kind, "date": date, "note": note, "fileName": fileName]
+        let query = ["title": title, "kind": kind, "date": date, "note": note, "fileName": fileName,
+                     "reference": reference, "documentId": documentId, "documentVersion": String(version)]
             .map { "\($0.key)=\(q($0.value))" }.joined(separator: "&")
         let _: OKEnvelope = try await send("POST", "/api/projects/\(projectId)/reports?\(query)", raw: (data, "application/octet-stream"))
+    }
+
+    func reviewProjectFile(_ projectId: String, _ fileId: String, decision: String) async throws {
+        let _: OKEnvelope = try await send("POST", "/api/projects/\(projectId)/reports/\(fileId)/review", body: ["decision": decision])
     }
 
     func projectReportFile(_ projectId: String, _ reportId: String) async throws -> Data {
