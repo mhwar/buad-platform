@@ -14,7 +14,7 @@ struct ProjectDetailView: View {
     @Environment(\.dismiss) private var dismiss
     let project: ProjectItem
 
-    enum Tab: Hashable { case overview, finance, work, documents, reports }
+    enum Tab: Hashable { case overview, finance, work, documents }
     enum EntryKind: Hashable { case all, income, expense }
 
     @State private var tab: Tab = .overview
@@ -97,7 +97,7 @@ struct ProjectDetailView: View {
     private var webURL: URL? { APIClient.shared.webURL("/projects/\(project.id)") }
 
     private var tabs: [Tab] {
-        [.overview] + (canFinance ? [.finance] : []) + (canTasks ? [.work] : []) + (canDocs ? [.documents] : []) + [.reports]
+        [.overview] + (canFinance ? [.finance] : []) + (canTasks ? [.work] : []) + [.documents]
     }
 
     var body: some View {
@@ -117,14 +117,15 @@ struct ProjectDetailView: View {
                     case .work:
                         ProjectWorkTab(projectId: project.id, execution: execution, loaded: loaded, newTask: $newTask, newStage: $newStage,
                                        reload: { await reloadWork() }, toast: { toast = ToastItem(text: $0) })
-                    case .reports:
-                        ProjectReportsTab(projectId: project.id, reports: reports, loaded: loaded, uploading: $uploadingReport,
-                                          reload: { await reloadReports() }, toast: { toast = ToastItem(text: $0) })
                     case .documents:
-                        ProjectDocumentsTab(projectId: project.id, documents: documents, loaded: loaded, newDocument: $newDocument) { id in
-                            openDoc = DocRef(id: id)
-                            Task { await reloadDocs() }
+                        if canDocs {
+                            ProjectDocumentsTab(projectId: project.id, documents: documents, loaded: loaded, newDocument: $newDocument) { id in
+                                openDoc = DocRef(id: id)
+                                Task { await reloadDocs() }
+                            }
                         }
+                        ProjectReportsTab(projectId: project.id, reports: reports, loaded: loaded, canEdit: canEditProject,
+                                          reload: { await reloadReports() }, toast: { toast = ToastItem(text: $0) })
                     }
                 } header: {
                     if tabs.count > 1 { tabBar }
@@ -144,8 +145,8 @@ struct ProjectDetailView: View {
         .toast($toast)
         .quickLookPreview($report)
         .sheet(isPresented: $uploadingReport) {
-            UploadReportSheet(projectId: project.id) {
-                toast = ToastItem(text: "رُفع التقرير")
+            UploadReportSheet(projectId: project.id, contracts: (documents ?? []).filter { $0.kind == "contract" && $0.status == "approved" }) {
+                toast = ToastItem(text: "رُفع الملف")
                 Task { await reloadReports() }
             }
         }
@@ -278,8 +279,7 @@ struct ProjectDetailView: View {
         case .overview: return "نظرة عامة"
         case .finance: return "المالية"
         case .work: return "المهام"
-        case .documents: return "المستندات"
-        case .reports: return "التقارير"
+        case .documents: return "ملف المشروع"
         }
     }
 
@@ -325,10 +325,7 @@ struct ProjectDetailView: View {
             case .documents:
                 ActionRow {
                     if d { ActionTile(icon: "signature", title: "مستند جديد", primary: true) { newDocument = true } }
-                }
-            case .reports:
-                ActionRow {
-                    if canEditProject { ActionTile(icon: "square.and.arrow.up", title: "رفع تقرير", primary: true) { uploadingReport = true } }
+                    if canEditProject { ActionTile(icon: "square.and.arrow.up", title: "رفع ملف", primary: !d) { uploadingReport = true } }
                 }
             }
         }

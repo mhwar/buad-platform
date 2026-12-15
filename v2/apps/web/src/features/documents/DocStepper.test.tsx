@@ -49,5 +49,7 @@ describe("DocStepper", () => {
       />,
     );
     expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("صادر");
+    rerender(<DocStepper doc={doc({ status: "draft", outgoingNo: "ص-1", outgoingAt: sec(1) })} />);
+    expect(screen.getByRole("listitem", { current: "step" })).toHaveTextContent("مسودة");
   });
 });

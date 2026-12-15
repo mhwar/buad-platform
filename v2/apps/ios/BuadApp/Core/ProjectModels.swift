@@ -99,6 +99,14 @@ struct ProjectDetail: Decodable {
 
 /// A report kept with a project (modules/project-reports.ts): the file itself is fetched on demand.
 struct ProjectReport: Decodable, Identifiable {
+    let reference: String
+    let digest: String
+    let review: String
+    let createdBy: String
+    var protectedFile: Bool { kind == "signed" || kind == "annex" }
+    var reviewLabel: String {
+        review == "verified" ? "تم التحقق" : review == "rejected" ? "مرفوض" : "قيد التحقق"
+    }
     let id: String
     let title: String
     let kind: String
@@ -109,10 +117,12 @@ struct ProjectReport: Decodable, Identifiable {
     let size: Int
     let createdAt: Int
 
-    private enum K: String, CodingKey { case id, title, kind, reportDate, note, fileName, mime, size, createdAt }
+    private enum K: String, CodingKey { case id, title, kind, reportDate, note, fileName, mime, size, createdAt, reference, digest, review, createdBy }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
+        reference = c.string(.reference); digest = c.string(.digest)
+        review = c.string(.review); createdBy = c.string(.createdBy)
         id = c.string(.id); title = c.string(.title); kind = c.string(.kind); reportDate = c.string(.reportDate)
         note = c.string(.note); fileName = c.string(.fileName); mime = c.string(.mime)
         size = c.int(.size); createdAt = c.int(.createdAt)
@@ -426,6 +436,7 @@ struct Execution: Decodable {
 // MARK: GET /api/projects/:id/documents
 
 struct DocumentItem: Decodable, Identifiable {
+    let version: Int
     let id: String
     let kind: String
     let number: String
@@ -434,7 +445,7 @@ struct DocumentItem: Decodable, Identifiable {
     let outgoingNo: String
     let updatedAt: Int
 
-    private enum K: String, CodingKey { case id, kind, number, title, status, outgoingNo, updatedAt }
+    private enum K: String, CodingKey { case id, kind, number, title, status, outgoingNo, updatedAt, version }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
@@ -443,6 +454,7 @@ struct DocumentItem: Decodable, Identifiable {
         number = c.string(.number)
         title = c.string(.title)
         status = c.string(.status)
+        version = c.int(.version)
         outgoingNo = c.string(.outgoingNo)
         updatedAt = c.int(.updatedAt)
     }

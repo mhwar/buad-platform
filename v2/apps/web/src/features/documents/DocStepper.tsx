@@ -11,7 +11,10 @@ const LABEL = { draft: "مسودة", review: "مراجعة", approved: "معتم
  * it reached each step it has passed and how long it has waited in review.
  */
 export function DocStepper({ doc }: { doc: DocDetail["document"] }) {
-  const at = doc.outgoingNo ? 3 : STEPS.indexOf(doc.status);
+  const at =
+    doc.outgoingNo && doc.status === "approved" && (doc.outgoingAt ?? 0) >= (doc.approvedAt ?? 0)
+      ? 3
+      : STEPS.indexOf(doc.status);
   const when: Partial<Record<(typeof STEPS)[number], string>> = {
     review: doc.status === "review" ? waitingLabel(doc).replace("بانتظار الاعتماد ", "") : "",
     approved: doc.approvedAt && at >= 2 ? fromEpoch(doc.approvedAt) : "",

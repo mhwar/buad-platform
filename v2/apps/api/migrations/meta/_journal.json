@@ -267,6 +267,13 @@
       "when": 1796559748255,
       "tag": "0037_little_sally_floyd",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797303970334,
+      "tag": "0038_rapid_wallop",
+      "breakpoints": true
     }
   ]
 }

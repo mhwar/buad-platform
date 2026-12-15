@@ -153,7 +153,10 @@ export const deleteProject = async (id: string) =>
 export type ProjectReport = {
   id: string;
   title: string;
-  kind: "progress" | "final" | "other";
+  kind: typeof import("@buad/schema/reports").REPORT_KINDS[number];
+  reference: string;
+  review: "pending" | "verified" | "rejected" | null;
+  digest: string;
   reportDate: string;
   note: string;
   fileName: string;
@@ -172,13 +175,29 @@ export const reportsQuery = (id: string) =>
 export const uploadReport = async (
   id: string,
   file: File,
-  d: { title: string; kind: string; date: string; note: string },
+  d: {
+    title: string;
+    kind: string;
+    date: string;
+    note: string;
+    reference: string;
+    documentId: string;
+    documentVersion: string;
+  },
 ) =>
   ok<{ ok: true; id: string }>(
     await fetch(
       `/api/projects/${id}/reports?${new URLSearchParams({ ...d, fileName: file.name })}`,
       { method: "POST", headers: { "content-type": "application/octet-stream" }, body: file },
     ),
+  );
+export const reviewFile = async (id: string, rid: string, decision: "verified" | "rejected") =>
+  ok<{ ok: true }>(
+    await fetch(`/api/projects/${id}/reports/${rid}/review`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ decision }),
+    }),
   );
 export const deleteReport = async (id: string, rid: string) =>
   ok<{ ok: true }>(await fetch(`/api/projects/${id}/reports/${rid}`, { method: "DELETE" }));
