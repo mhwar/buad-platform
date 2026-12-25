@@ -46,7 +46,7 @@ test("report pages print what is on screen, and the finance report keeps the pag
   await page.goto("/reports/portfolio");
   const card = page.getByRole("listitem").filter({ hasText: mine.name });
   await expect(card).toBeVisible();
-  await expect(card).toContainText("10,000");
+  await expect(card).toContainText("11,500"); // with VAT, as in the table
   await expect(card).not.toContainText(".00");
   const box = await card.boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
