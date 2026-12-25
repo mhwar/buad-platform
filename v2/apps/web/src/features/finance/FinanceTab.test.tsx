@@ -1,4 +1,4 @@
-import { summarize } from "@buad/domain";
+import { BALANCE_DEFS, BUDGET_DIFF_LABEL, BUDGET_DIFF_NOTE, summarize } from "@buad/domain";
 import { DEFAULT_CTRL } from "@buad/schema/finance";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -141,6 +141,44 @@ describe("FinanceStrip", () => {
       ?.parentElement as HTMLElement;
     expect(within(summary).getByText("المتاح للتنفيذ")).toBeInTheDocument();
     expect(within(summary).getByText("المتبقي للتنفيذ")).toBeInTheDocument();
+  });
+});
+
+describe("the three balances on the project page", () => {
+  it("shows what no entry covers under its own name, with its definition one tap away", async () => {
+    const f = fixture();
+    // 115,000 with VAT − (20,000 + 5,000) registered
+    expect(f.summary.remaining).toBe(90_000);
+    stubApi({ "GET /api/projects/p1/finance": () => f });
+    await renderWithApp(<Page canEdit />);
+    const tile = (await screen.findByText(BALANCE_DEFS.unclassified.label)).closest(
+      "div",
+    ) as HTMLElement;
+    expect(tile).toHaveTextContent(/90,000/);
+    expect(screen.queryByText(BALANCE_DEFS.unclassified.note)).toBeNull();
+    const toggle = within(tile).getByRole("button", { name: /ما معنى/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(tile).getByRole("note")).toHaveTextContent(BALANCE_DEFS.unclassified.formula);
+    expect(within(tile).getByRole("note")).toHaveTextContent(BALANCE_DEFS.unclassified.note);
+  });
+
+  it("names the execution balance «فرق الميزانية» once the project is closed, same number", async () => {
+    const f = fixture();
+    stubApi({ "GET /api/projects/p1/finance": () => f });
+    await renderWithApp(
+      <ContractSummary projectId="p1" canEdit={false} onSettings={() => {}} execSettled />,
+    );
+    const row = (await screen.findByText(new RegExp(`^${BUDGET_DIFF_LABEL}`))).closest(
+      "li",
+    ) as HTMLElement;
+    expect(screen.queryByText(BALANCE_DEFS.exec.label)).toBeNull();
+    // 115,000 − 11,500 execution fee (10% of gross) − 20,000 operating expenses (salaries)
+    expect(f.summary.remainingExec).toBe(83_500);
+    expect(row).toHaveTextContent(/83,500/);
+    await userEvent.click(within(row).getByRole("button", { name: /ما معنى/ }));
+    expect(screen.getByRole("note")).toHaveTextContent(BUDGET_DIFF_NOTE);
   });
 });
 

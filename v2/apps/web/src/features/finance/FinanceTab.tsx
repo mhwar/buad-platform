@@ -1,8 +1,9 @@
+import { BALANCE_DEFS, type BalanceKey, BUDGET_DIFF_NOTE, execLabel } from "@buad/domain";
 import { ENTRY_STATUS_LABELS } from "@buad/schema/finance";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, FileUp, Plus, Settings2, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertTriangle, FileUp, Info, Plus, Settings2, Trash2 } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import {
   Badge,
   Button,
@@ -33,6 +34,46 @@ export function useFinance(projectId: string) {
   return useQuery(financeQuery(projectId));
 }
 
+/**
+ * The definition of one of the three balances (formula and note, from @buad/domain), one tap
+ * away from its figure: `toggle` sits beside the label and `panel` goes under the row. The
+ * names alone are close enough to be confused, so each figure can say what it is.
+ */
+export function useBalanceDef(key: BalanceKey, o: { label?: string; extra?: string } = {}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const d = BALANCE_DEFS[key];
+  const label = o.label ?? d.label;
+  return {
+    toggle: (
+      // A 24px target; the negative margin keeps its label line as tall as its neighbours'.
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={`ما معنى «${label}»؟`}
+        onClick={() => setOpen((v) => !v)}
+        className="-my-1 ms-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full align-middle text-muted hover:bg-brand-soft hover:text-ink"
+      >
+        <Info className="size-3.5" />
+      </button>
+    ),
+    panel: open ? (
+      <span
+        id={id}
+        role="note"
+        className="mt-1 block rounded-lg bg-canvas p-2 text-start text-xs font-normal leading-relaxed text-muted"
+      >
+        <span className="block text-ink">
+          {d.label} = {d.formula}
+        </span>
+        <span className="block">{d.note}</span>
+        {o.extra && <span className="block">{o.extra}</span>}
+      </span>
+    ) : null,
+  };
+}
+
 export function FinanceStrip({
   projectId,
   canEdit,
@@ -53,6 +94,7 @@ export function FinanceStrip({
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const unclassified = useBalanceDef("unclassified");
   if (q.isPending) return <Card className="mb-6 h-36 animate-pulse" aria-busy />;
   if (!q.data) return null;
   const { summary: s, ctrl } = q.data;
@@ -94,10 +136,12 @@ export function FinanceStrip({
           tone={q.data.profitHidden ? undefined : "good"}
         />
         <Stat
-          label="غير المصنّف من العقد"
+          label={BALANCE_DEFS.unclassified.label}
           value={sar(s.remaining)}
           tone={s.remaining < 0 ? "bad" : undefined}
           sub={s.remaining < 0 ? "▲ تجاوز قيمة العقد" : undefined}
+          info={unclassified.toggle}
+          note={unclassified.panel}
         />
         <Stat
           label="هامش الربح"
@@ -196,6 +240,8 @@ function Stat({
   tone,
   onClick,
   action,
+  info,
+  note,
 }: {
   label: string;
   value: string;
@@ -203,6 +249,9 @@ function Stat({
   tone?: "good" | "warn" | "bad";
   onClick?: () => void;
   action?: string;
+  /** A control beside the label and what it opens under the figure (see useBalanceDef). */
+  info?: ReactNode;
+  note?: ReactNode;
 }) {
   const color =
     tone === "good"
@@ -214,7 +263,10 @@ function Stat({
           : "";
   const body = (
     <>
-      <p className="text-xs text-muted">{label}</p>
+      <p className="text-xs text-muted">
+        {label}
+        {info}
+      </p>
       <p className={`mt-1 text-lg font-bold tracking-tight sm:text-xl ${color}`} dir="ltr">
         {value}
       </p>
@@ -223,6 +275,7 @@ function Stat({
           {sub}
         </p>
       )}
+      {note}
     </>
   );
   return onClick ? (
@@ -245,14 +298,25 @@ export function ContractSummary({
   onSettings,
   canEdit,
   embedded = false,
+  execSettled = false,
 }: {
   projectId: string;
   onSettings: () => void;
   canEdit: boolean;
   /** Inside «العقد والتحصيل»: no frame and no title. */
   embedded?: boolean;
+  /**
+   * Financially closed or cancelled: nothing more is needed for execution, so what is left of
+   * the execution budget is named «فرق الميزانية» (same number, never «المتبقي للتنفيذ»).
+   */
+  execSettled?: boolean;
 }) {
   const q = useFinance(projectId);
+  const execName = execLabel(execSettled, q.data?.summary.remainingExec ?? 0);
+  const exec = useBalanceDef("exec", {
+    label: execName,
+    extra: execSettled ? BUDGET_DIFF_NOTE : undefined,
+  });
   if (!q.data) return null;
   const { summary: s, ctrl, budget } = q.data;
   const budgetTotal = budget.reduce((a, b) => a + b.amount, 0) / 100;
@@ -263,12 +327,14 @@ export function ContractSummary({
     v,
     strong,
     tone,
+    info,
   }: {
     sign?: string;
     label: string;
     v: number;
     strong?: boolean;
     tone?: "neg" | "pos";
+    info?: ReactNode;
   }) => (
     <li
       className={`flex items-baseline justify-between gap-3 py-1 ${strong ? "font-semibold" : ""}`}
@@ -276,6 +342,7 @@ export function ContractSummary({
       <span className="min-w-0">
         <span className="inline-block w-3.5 text-muted">{sign}</span>
         {label}
+        {info}
       </span>
       <span
         dir="ltr"
@@ -318,7 +385,8 @@ export function ContractSummary({
         <Row sign="=" label="المتاح للتنفيذ" v={s.available} strong />
         <Row sign="−" label="المصاريف التشغيلية" v={s.opExpenses} tone="neg" />
         <li className="my-1.5 border-t" />
-        <Row sign="=" label="المتبقي للتنفيذ" v={s.remainingExec} strong tone="pos" />
+        <Row sign="=" label={execName} v={s.remainingExec} strong tone="pos" info={exec.toggle} />
+        {exec.panel && <li>{exec.panel}</li>}
       </ul>
       <div className="mt-5 space-y-2.5 text-xs">
         {[

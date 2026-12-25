@@ -609,6 +609,8 @@ export function ProjectPage() {
                 projectId={p.id}
                 canEdit={editMoney}
                 onSettings={() => setSettings(true)}
+                // Closed or cancelled: what is left of the execution budget is a difference.
+                execSettled={closed || p.status === "cancelled"}
               />
             </SectionBoundary>
           </div>
@@ -673,6 +675,7 @@ export function ProjectPage() {
       {closing && (
         <CloseProjectDialog
           projectId={p.id}
+          cancelled={p.status === "cancelled"}
           external={external}
           projectName={p.name}
           onClose={() => setClosing(false)}

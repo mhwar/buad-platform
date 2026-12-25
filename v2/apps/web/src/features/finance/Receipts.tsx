@@ -1,4 +1,4 @@
-import { quarterLabelOf, receiptWarnings } from "@buad/domain";
+import { BALANCE_DEFS, quarterLabelOf, receiptWarnings } from "@buad/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2, Wallet } from "lucide-react";
 import { useState } from "react";
@@ -65,7 +65,7 @@ export function ReceiptsCard({
             <div className="h-full rounded-full bg-accent" style={{ width: `${share}%` }} />
           </div>
           <p className="mb-3 text-sm">
-            المتبقي على العميل: <b>{sar(Math.max(0, gross - f.received))}</b>
+            {BALANCE_DEFS.owed.label}: <b>{sar(Math.max(0, gross - f.received))}</b>
           </p>
         </>
       )}

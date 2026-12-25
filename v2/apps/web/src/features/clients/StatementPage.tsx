@@ -1,3 +1,4 @@
+import { BALANCE_DEFS } from "@buad/domain";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Download, Printer } from "lucide-react";
@@ -26,7 +27,7 @@ const COLUMNS = [
   ["gross", "قيمة العقد (شامل الضريبة)"],
   ["vat", "الضريبة"],
   ["received", "المستلم"],
-  ["owed", "المتبقي على العميل"],
+  ["owed", BALANCE_DEFS.owed.label],
 ] as const;
 
 /** «كشف حساب»: the client's projects with contract value, VAT, spending and remaining, on the letterhead. */
@@ -226,7 +227,8 @@ function statementBlocks(st: Statement): Block[] {
       key: "note",
       node: (
         <p className="st-note">
-          المتبقي على العميل = قيمة العقد شامل الضريبة ناقص ما استُلم منه. صادر من {st.org.name}.
+          {BALANCE_DEFS.owed.label} = قيمة العقد شامل الضريبة ناقص ما استُلم منه. صادر من{" "}
+          {st.org.name}.
         </p>
       ),
     },
@@ -260,9 +262,10 @@ export function statementCsv(st: Statement) {
     "الضريبة",
     "قيمة العقد شامل الضريبة",
     "المصروف",
-    "المتبقي من العقد",
+    // contract − every registered entry: it used to read «المتبقي من العقد», as if it were due.
+    BALANCE_DEFS.unclassified.label,
     "المستلم",
-    "المتبقي على العميل",
+    BALANCE_DEFS.owed.label,
   ];
   const rows = st.items.map((i) => [
     i.number,

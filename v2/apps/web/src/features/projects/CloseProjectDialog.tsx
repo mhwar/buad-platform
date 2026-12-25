@@ -1,3 +1,4 @@
+import { BALANCE_DEFS, BUDGET_DIFF_LABEL, execLabel } from "@buad/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Ban, CheckCircle2, Lock } from "lucide-react";
 import { useState } from "react";
@@ -26,6 +27,13 @@ type Check = {
     distributed: number;
     undistributed: number;
     unapproved: number;
+    /** The execution budget and what is left of it (optional: an older server omits them). */
+    available?: number;
+    opExpenses?: number;
+    remainingExec?: number;
+    /** Registered but not paid yet, by amount (already inside the figures above). */
+    pendingExpenses?: number;
+    pendingIncome?: number;
   };
   instalments: { count: number; amount: number };
   vat: {
@@ -64,12 +72,65 @@ const INVALIDATE = [
   "attention",
 ];
 
-const Row = ({ label, value, strong }: { label: string; value: string; strong?: boolean }) => (
+const Row = ({
+  label,
+  value,
+  strong,
+  warn,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+  warn?: boolean;
+}) => (
   <li className="flex justify-between gap-3">
     <span className="text-muted">{label}</span>
-    <span className={strong ? "font-bold" : "font-medium"}>{value}</span>
+    <span className={`${strong ? "font-bold" : "font-medium"} ${warn ? "text-warning-ink" : ""}`}>
+      {value}
+    </span>
   </li>
 );
+
+/**
+ * «ميزانية التنفيذ»: what was available for execution, what was spent of it, and what is left.
+ * Information, not a warning: closing changes none of it; the balance stays visible as
+ * «فرق الميزانية» and stops counting as money still needed for execution.
+ */
+function ExecutionBudget({ f, settled }: { f: Check["figures"]; settled: boolean }) {
+  // An older server sends none of these: say nothing rather than show zeros as if they were real.
+  if (f.available === undefined || f.opExpenses === undefined || f.remainingExec === undefined)
+    return null;
+  const over = f.remainingExec < 0;
+  return (
+    <section aria-label="ميزانية التنفيذ" className="rounded-lg border p-3">
+      <h3 className="mb-2 font-semibold">ميزانية التنفيذ</h3>
+      <ul className="space-y-1">
+        <Row label="المتاح للتنفيذ" value={sar(f.available)} />
+        <Row label="المصاريف التشغيلية المسجّلة" value={sar(f.opExpenses)} />
+        <Row
+          label={execLabel(settled, f.remainingExec)}
+          value={sar(f.remainingExec)}
+          strong
+          warn={over}
+        />
+        {(f.pendingExpenses ?? 0) > 0 && (
+          <Row label="مصروفات معلّقة (غير مدفوعة)" value={sar(f.pendingExpenses ?? 0)} />
+        )}
+        {(f.pendingIncome ?? 0) > 0 && (
+          <Row label="دخل معلّق (غير مستلم)" value={sar(f.pendingIncome ?? 0)} />
+        )}
+      </ul>
+      <p className={`mt-2 text-xs ${over ? "text-warning-ink" : "text-muted"}`}>
+        {settled
+          ? "هذا الرصيد ظاهر للمراجعة، ولا يُحسب احتياجاً قادماً للتنفيذ."
+          : `بعد الإغلاق يبقى هذا الرصيد ظاهراً باسم «${BUDGET_DIFF_LABEL}»، ولا يُحسب احتياجاً قادماً للتنفيذ.`}
+        {over && " الرصيد سالب: صُرف أكثر من ميزانية التنفيذ."}
+        {((f.pendingExpenses ?? 0) > 0 || (f.pendingIncome ?? 0) > 0) &&
+          " المبالغ المعلّقة لكل قيود المشروع أياً كان تصنيفها، ولم تُدفع أو تُستلم بعد."}
+      </p>
+    </section>
+  );
+}
 
 /**
  * «إغلاق المشروع»: what is still open (warnings only), the final figures and VAT, then the close
@@ -79,10 +140,13 @@ export function CloseProjectDialog({
   projectId,
   projectName,
   external = false,
+  cancelled = false,
   onClose,
 }: {
   projectId: string;
   projectName: string;
+  /** A cancelled project needs nothing more for execution, closed or not. */
+  cancelled?: boolean;
   /** External books are separate: their profit is never distributed by the company. */
   external?: boolean;
   onClose: () => void;
@@ -197,7 +261,7 @@ export function CloseProjectDialog({
               <ul className="space-y-1">
                 <Row label="قيمة العقد (شامل الضريبة)" value={sar(c.figures.gross)} />
                 <Row label="المستلم المعتمد" value={sar(c.figures.received)} />
-                <Row label="المتبقي على العميل" value={sar(c.figures.remaining)} />
+                <Row label={BALANCE_DEFS.owed.label} value={sar(c.figures.remaining)} />
                 <Row label="المصروفات" value={sar(c.figures.expenses)} />
                 <Row label="ربح المشروع" value={sar(c.figures.profit)} />
                 <Row label="المتحقق منه" value={sar(c.figures.realized)} />
@@ -227,6 +291,7 @@ export function CloseProjectDialog({
               </p>
             </section>
           </div>
+          <ExecutionBudget f={c.figures} settled={!!c.closed || cancelled} />
           <Settlement
             c={c}
             value={st}
@@ -487,8 +552,8 @@ export function ReopenProjectDialog({
             onClick={async () => {
               try {
                 await post(`/api/projects/${projectId}/close/reopen`, { reason });
-                for (const k of ["projects", "finance", "company-finance", "project-close"])
-                  qc.invalidateQueries({ queryKey: [k] });
+                // The same keys as closing: reopening changes what every one of them shows.
+                for (const k of INVALIDATE) qc.invalidateQueries({ queryKey: [k] });
                 toast("أُعيد فتح المشروع");
                 onClose();
               } catch {

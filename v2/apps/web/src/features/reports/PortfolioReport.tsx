@@ -1,3 +1,4 @@
+import { BALANCE_DEFS, FIN_CLOSE_LABEL, finCloseLabel } from "@buad/domain";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -62,7 +63,7 @@ export function PortfolioReport() {
                 width: 16,
               },
               {
-                header: "المتبقي على العميل",
+                header: BALANCE_DEFS.owed.label,
                 value: (p: ProjectListItem) =>
                   Math.max(0, p.contractTotal - (p.received ?? 0)) / 100,
                 money: true,
@@ -71,6 +72,8 @@ export function PortfolioReport() {
               { header: "الدفعة القادمة", value: (p: ProjectListItem) => p.nextDueDate ?? "" },
             ]
           : []),
+        // Appended last (the sheet is reused): «مكتمل» is the work, the financial close is apart.
+        { header: FIN_CLOSE_LABEL, value: (p) => finCloseLabel(!!p.closedAt) },
       ],
       items,
       "xlsx",
@@ -113,13 +116,14 @@ export function PortfolioReport() {
         />
       </ul>
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[56rem] text-sm">
+        <table className="w-full min-w-[62rem] text-sm">
           <thead className="border-b bg-canvas/60 text-xs text-muted">
             <tr>
               {[
                 "المشروع",
                 "العميل",
                 "الحالة",
+                FIN_CLOSE_LABEL,
                 "الانتهاء",
                 "التنفيذ",
                 "قيمة العقد",
@@ -157,6 +161,10 @@ export function PortfolioReport() {
                       {label(PROJECT_STATUS_LABELS, p.status)}
                     </Badge>
                   </td>
+                  {/* Execution status is not the financial close: each has its own column. */}
+                  <td className={`p-3 whitespace-nowrap ${p.closedAt ? "" : "text-muted"}`}>
+                    {finCloseLabel(!!p.closedAt)}
+                  </td>
                   <td
                     className={`p-3 whitespace-nowrap ${p.late ? "font-semibold text-danger-ink" : ""}`}
                   >
@@ -185,7 +193,7 @@ export function PortfolioReport() {
           {items.length > 0 && (
             <tfoot className="border-t bg-canvas/60 font-semibold">
               <tr>
-                <td className="p-3" colSpan={5}>
+                <td className="p-3" colSpan={6}>
                   الإجمالي
                 </td>
                 <td className="p-3 tabular-nums">{money(contract)}</td>

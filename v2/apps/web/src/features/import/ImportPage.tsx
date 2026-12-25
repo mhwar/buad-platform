@@ -1,3 +1,4 @@
+import { BALANCE_DEFS } from "@buad/domain";
 import { planCompany } from "@buad/migrate/company-plan";
 import {
   type ClientPreview,
@@ -74,8 +75,8 @@ const FIELD_AR: Record<string, string> = {
   totalIncome: "الدخل",
   totalExpenses: "المصاريف",
   opExpenses: "المصاريف التشغيلية",
-  remainingExec: "المتبقي للتنفيذ",
-  remaining: "المتبقي من العقد",
+  remainingExec: BALANCE_DEFS.exec.label,
+  remaining: BALANCE_DEFS.unclassified.label,
   profitMargins: "هوامش الربح",
   profit: "صافي الربح",
   budgetTotal: "الميزانية",

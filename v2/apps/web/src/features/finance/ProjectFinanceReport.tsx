@@ -1,3 +1,11 @@
+import {
+  BALANCE_DEFS,
+  BALANCE_KEYS,
+  BUDGET_DIFF_LABEL,
+  BUDGET_DIFF_NOTE,
+  execLabel,
+  owedByClient,
+} from "@buad/domain";
 import { ENTRY_STATUS_LABELS } from "@buad/schema/finance";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -9,7 +17,7 @@ import { FitToWidth } from "../documents/FitToWidth";
 import { type Block, PagedSheets } from "../documents/Pages";
 import { PdfButton } from "../documents/PdfButton";
 import { SHEET_STYLE } from "../finance-overview/ReportPage";
-import { section } from "../finance-overview/report-blocks";
+import { Row, section } from "../finance-overview/report-blocks";
 import { orgProfileQuery } from "../org/OrgSettings";
 import { type ProjectDetail, projectQuery } from "../projects/api";
 import { type Finance, financeQuery } from "./api";
@@ -19,8 +27,12 @@ export type ReportMode = "client" | "detailed";
 
 /**
  * A project's financial report on the letterhead (v1 «كشف المعاملات» / التقرير التفصيلي):
- *  - client:   contract value, VAT, the transactions, spent and remaining — nothing internal
- *  - detailed: + fees and profit, the agreement report (agreed vs registered) and budget vs actual
+ *  - client:   contract value, VAT, what was received and what the client still owes, the
+ *              transactions, spent and remaining — nothing internal
+ *  - detailed: + fees and profit, the execution balance, the agreement report (agreed vs
+ *              registered) and budget vs actual
+ * The three balances (owed, execution, unclassified) are separate rows under their names from
+ * @buad/domain: the unclassified figure used to print as «المتبقي» and read as the amount due.
  */
 export function ProjectFinanceReport({
   projectId,
@@ -133,10 +145,68 @@ export function budgetRows(f: Finance) {
   });
 }
 
+/** The detailed view shows fees and profit, so it needs sight of the profit. */
+const isDetailed = (f: Finance, mode: ReportMode) => mode === "detailed" && !f.profitHidden;
+
+/**
+ * Nothing more is needed for execution once the project is financially closed or cancelled:
+ * what is left of its execution budget is then a «فرق الميزانية» (the rule of projectBalances).
+ */
+const execSettled = (p: ProjectDetail) => !!p.project.closedAt || p.project.status === "cancelled";
+
+const RECEIVED_LABEL = "المستلم من العميل";
+/** What the client still owes: the shared rule, as on the client's statement and the overview. */
+const owedNow = (f: Finance, status: string) =>
+  owedByClient(status, f.summary.grossTotal, f.received);
+
+/**
+ * The summary rows (label, amount). Each balance is its own row: what the client still owes,
+ * what is left for execution (detailed only: it derives from the fees) and what no entry
+ * covers yet, under one name in both modes and in the Excel sheet.
+ */
+export function summaryRows(
+  f: Finance,
+  mode: ReportMode,
+  { status = "active", settled = false }: { status?: string; settled?: boolean } = {},
+): string[][] {
+  const s = f.summary;
+  const detailed = isDetailed(f, mode);
+  const margin = s.grossTotal ? (s.profit / s.grossTotal) * 100 : 0;
+  return [
+    ["قيمة العقد الكاملة", sar(s.grossTotal)],
+    ["قيمة العقد قبل الضريبة", sar(s.contractNet)],
+    [`ضريبة القيمة المضافة (${f.ctrl.vatPct}%)`, sar(s.vatAmt)],
+    [RECEIVED_LABEL, sar(f.received)],
+    [BALANCE_DEFS.owed.label, sar(owedNow(f, status))],
+    ...(detailed
+      ? [
+          ["إجمالي الأتعاب والاستقطاعات", sar(s.obligations)],
+          ["المتاح للتنفيذ", sar(s.available)],
+          ["المصاريف التشغيلية المسجّلة", sar(s.opExpenses)],
+          [execLabel(settled, s.remainingExec), sar(s.remainingExec)],
+          ["صافي الربح", `${sar(s.profit)} (هامش ${pct(margin)})`],
+        ]
+      : []),
+    ["إجمالي المصروف من العقد", sar(s.totalDeductions)],
+    ...(s.pendingExpenses > 0 ? [["منها معلّق غير مدفوع", sar(s.pendingExpenses)]] : []),
+    [BALANCE_DEFS.unclassified.label, sar(s.remainingFromGross)],
+  ];
+}
+
+/**
+ * The ledger prints every entry with its sign and one unsigned total; these split that total
+ * into what was spent and what was registered as income (cancelled entries are in neither).
+ */
+export function ledgerSubtotals(f: Finance): [string, number][] {
+  return [
+    ["إجمالي المصروفات", f.summary.totalExpenses],
+    ["إجمالي الدخل المسجّل", f.summary.totalIncome],
+  ];
+}
+
 function reportBlocks(f: Finance, p: ProjectDetail, orgName: string, mode: ReportMode): Block[] {
   const s = f.summary;
-  const detailed = mode === "detailed" && !f.profitHidden;
-  const margin = s.grossTotal ? (s.profit / s.grossTotal) * 100 : 0;
+  const detailed = isDetailed(f, mode);
   const entries = [...f.entries].sort((a, b) => a.date.localeCompare(b.date));
   const intro: Block = {
     key: "intro",
@@ -181,21 +251,7 @@ function reportBlocks(f: Finance, p: ProjectDetail, orgName: string, mode: Repor
     "الملخص",
     [60, 40],
     ["البند", "المبلغ"],
-    [
-      ["قيمة العقد الكاملة", sar(s.grossTotal)],
-      ["قيمة العقد قبل الضريبة", sar(s.contractNet)],
-      [`ضريبة القيمة المضافة (${f.ctrl.vatPct}%)`, sar(s.vatAmt)],
-      ...(detailed
-        ? ([
-            ["إجمالي الأتعاب والاستقطاعات", sar(s.obligations)],
-            ["المتاح للتنفيذ", sar(s.available)],
-            ["صافي الربح", `${sar(s.profit)} (هامش ${pct(margin)})`],
-          ] as string[][])
-        : []),
-      ["إجمالي المصروف من العقد", sar(s.totalDeductions)],
-      ...(s.pendingExpenses > 0 ? [["منها معلّق غير مدفوع", sar(s.pendingExpenses)]] : []),
-      ["المتبقي من العقد", sar(s.remainingFromGross)],
-    ],
+    summaryRows(f, mode, { status: p.project.status, settled: execSettled(p) }),
   );
   const agreement = detailed
     ? section(
@@ -218,7 +274,8 @@ function reportBlocks(f: Finance, p: ProjectDetail, orgName: string, mode: Repor
           "bdg",
           "الميزانية: المخطط مقابل الفعلي",
           [40, 20, 20, 20],
-          ["البند", "المخطط", "الفعلي", "المتبقي"],
+          // Planned − actual of one budget line: not one of the project's three balances.
+          ["البند", "المخطط", "الفعلي", "المتبقي من البند"],
           budgetRows(f).map((r) => [r.name, sar(r.planned), sar(r.actual), sar(r.diff)]),
           [
             "الإجمالي",
@@ -228,20 +285,33 @@ function reportBlocks(f: Finance, p: ProjectDetail, orgName: string, mode: Repor
           ],
         )
       : [];
-  const ledger = section(
-    "ent",
-    "المعاملات",
-    [14, 38, 18, 12, 18],
-    ["التاريخ", "البيان", "التصنيف", "الحالة", "المبلغ"],
-    entries.map((e) => [
-      day(e.date),
-      e.status === "cancelled" ? `${e.description} (ملغى، لا يُحتسب)` : e.description,
-      catLabel(e.cat, f.categories, f.budget),
-      ENTRY_STATUS_LABELS[e.status] || "—",
-      `${e.type === "income" ? "+" : "−"} ${sar(e.amount / 100)}`,
-    ]),
-    ["الإجمالي", "", "", "", sar(s.totalDeductions)],
-  );
+  const ledgerWidths = [14, 38, 18, 12, 18];
+  const ledger = [
+    ...section(
+      "ent",
+      "المعاملات",
+      ledgerWidths,
+      ["التاريخ", "البيان", "التصنيف", "الحالة", "المبلغ"],
+      entries.map((e) => [
+        day(e.date),
+        e.status === "cancelled" ? `${e.description} (ملغى، لا يُحتسب)` : e.description,
+        catLabel(e.cat, f.categories, f.budget),
+        ENTRY_STATUS_LABELS[e.status] || "—",
+        `${e.type === "income" ? "+" : "−"} ${sar(e.amount / 100)}`,
+      ]),
+    ),
+    // The two subtotals, then the total the report always had (their unsigned sum).
+    ...(entries.length
+      ? [
+          ...ledgerSubtotals(f).map(([label, v]) => [label, sar(v)]),
+          ["الإجمالي", sar(s.totalDeductions)],
+        ].map(([label, v], i) => ({
+          key: `ent-total-${i}`,
+          keepWithPrev: true,
+          node: <Row widths={ledgerWidths} cells={[label, "", "", "", v]} total />,
+        }))
+      : []),
+  ];
   return [
     intro,
     ...summary,
@@ -252,6 +322,10 @@ function reportBlocks(f: Finance, p: ProjectDetail, orgName: string, mode: Repor
       key: "note",
       node: (
         <p className="st-note">
+          {(detailed ? BALANCE_KEYS : (["owed"] as const))
+            .map((k) => `${BALANCE_DEFS[k].label} = ${BALANCE_DEFS[k].formula}.`)
+            .join(" ")}{" "}
+          {detailed && execSettled(p) && `${BUDGET_DIFF_LABEL}: ${BUDGET_DIFF_NOTE} `}
           صادر من {orgName}. القيود الملغاة تظهر للاطلاع ولا تدخل في أي مجموع.
         </p>
       ),
@@ -260,8 +334,14 @@ function reportBlocks(f: Finance, p: ProjectDetail, orgName: string, mode: Repor
 }
 
 const cell = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
-function downloadCsv(f: Finance, p: ProjectDetail, mode: ReportMode) {
+/**
+ * The rows of the Excel sheet. Existing rows keep their place; the balances added later come
+ * after them (received, owed, and the execution balance in the detailed sheet), and the
+ * ledger's two subtotals follow its entries after a blank row.
+ */
+export function reportSheetRows(f: Finance, p: ProjectDetail, mode: ReportMode) {
   const s = f.summary;
+  const detailed = isDetailed(f, mode);
   const lines: (string | number)[][] = [
     ["المشروع", p.project.name, p.project.number],
     ["العميل", p.client?.name ?? ""],
@@ -269,8 +349,17 @@ function downloadCsv(f: Finance, p: ProjectDetail, mode: ReportMode) {
     ["قيمة العقد الكاملة", s.grossTotal],
     ["الضريبة", s.vatAmt],
     ["إجمالي المصروف", s.totalDeductions],
-    ["المتبقي", s.remainingFromGross],
-    ...(mode === "detailed" && !f.profitHidden ? [["صافي الربح", s.profit]] : []),
+    [BALANCE_DEFS.unclassified.label, s.remainingFromGross],
+    ...(detailed ? [["صافي الربح", s.profit]] : []),
+    [RECEIVED_LABEL, f.received],
+    [BALANCE_DEFS.owed.label, owedNow(f, p.project.status)],
+    ...(detailed
+      ? [
+          ["المتاح للتنفيذ", s.available],
+          ["المصاريف التشغيلية المسجّلة", s.opExpenses],
+          [execLabel(execSettled(p), s.remainingExec), s.remainingExec],
+        ]
+      : []),
     [],
     ["التاريخ", "البيان", "التصنيف", "النوع", "الحالة", "المبلغ"],
     ...f.entries.map((e) => [
@@ -281,11 +370,19 @@ function downloadCsv(f: Finance, p: ProjectDetail, mode: ReportMode) {
       ENTRY_STATUS_LABELS[e.status] || "",
       e.amount / 100,
     ]),
+    // After a blank row, so the entries table still ends where a reader of the sheet expects.
+    ...(f.entries.length
+      ? [[], ...ledgerSubtotals(f).map(([label, v]) => [label, "", "", "", "", v])]
+      : []),
   ];
   // The agreement report is part of the detailed view, which needs sight of the profit.
-  if (mode === "detailed" && !f.profitHidden) {
+  if (detailed) {
     lines.push([], ["تقرير الاتفاقية"], ["البند", "المتفق عليه", "المسجّل", "الفرق"]);
     for (const r of agreementRows(f)) lines.push([r.label, r.agreed, r.registered, r.diff]);
   }
-  void downloadSheet(`${p.project.number}-${mode}`, "التقرير المالي", lines);
+  return lines;
+}
+
+function downloadCsv(f: Finance, p: ProjectDetail, mode: ReportMode) {
+  void downloadSheet(`${p.project.number}-${mode}`, "التقرير المالي", reportSheetRows(f, p, mode));
 }
