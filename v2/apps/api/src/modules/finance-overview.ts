@@ -1,3 +1,4 @@
+import { projectBalances } from "@buad/domain";
 import { clients, projects } from "@buad/schema/db";
 import { CATEGORY_LABELS } from "@buad/schema/finance";
 import { zValidator } from "@hono/zod-validator";
@@ -15,8 +16,12 @@ import { loadOrgProfile } from "./org";
  * «المالية»: the organisation's finance in one place (owner / admins).
  * Every number comes from each project's own finance (the same finCalc the project page
  * shows), so the dashboard and the project pages always agree.
- *  - a project belongs to the period by its contract date (else start date, else creation)
- *  - entries (monthly movement, categories, pending) belong to it by their own date
+ *  - a project belongs to the period by its date (`projectDate`: first receipt, else the
+ *    contract, else the start), or because money came in from it during the period; its row
+ *    then carries its figures for its whole life, not only what happened in the period
+ *  - entries (monthly movement, categories, pending) and receipts belong to it by their own date
+ *  - the three balances (`owed`, `execOpen`, `unclassified`) are separate columns with separate
+ *    totals: see `projectBalances`. Each total is the sum of the rows listed, nothing else.
  * Amounts are riyals, rounded to the halala.
  * ──────────────────────────────────────────────────────────────────────────── */
 
@@ -88,7 +93,22 @@ type ProjectRow = {
   margin: number;
   spent: number;
   income: number;
+  /** «غير المصنّف من العقد» (contract − every entry). Kept under its old name for older clients. */
   remaining: number;
+  /** The same figure under its real name. */
+  unclassified: number;
+  /** Financially closed («إغلاق المشروع»): a state of its own, apart from `status`. */
+  closed: boolean;
+  /** Approved receipts: all so far, and those dated in the period. */
+  received: number;
+  receivedInPeriod: number;
+  /** «المتبقي على العميل». */
+  owed: number;
+  /** «المتبقي للتنفيذ» as finCalc gives it; then either still open or a closed project's difference. */
+  exec: number;
+  execOpen: number;
+  budgetDiff: number;
+  pendingExpenses: number;
 };
 
 export async function financeOverview(
@@ -154,9 +174,10 @@ export async function financeOverview(
         entriesWithoutStatus: noStatus,
       });
     // Money received from clients in the period, by the day it reached the bank.
-    received += fin.receipts
+    const receivedInPeriod = fin.receipts
       .filter((r) => r.approvedAt && inRange(r.date, from, to))
       .reduce((a, r) => a + r.amount / 100, 0);
+    received += receivedInPeriod;
 
     // Entries by their own date (cancelled ones never count).
     for (const e of fin.entries) {
@@ -189,7 +210,16 @@ export async function financeOverview(
     // In the period by its date, or because money came in from it during the period.
     const paidInPeriod = (from || to) && fin.receipts.some((r) => inRange(r.date, from, to));
     if (!inRange(date, from, to) && !paidInPeriod) continue;
-    const registered = new Set(fin.entries.map((e) => e.cat));
+    // Registered = a live entry: a cancelled one counts nowhere (as on the project's own page).
+    const registered = new Set(
+      fin.entries.filter((e) => e.status !== "cancelled").map((e) => e.cat),
+    );
+    const bal = projectBalances({
+      status: p.status,
+      closed: !!p.closedAt,
+      received: fin.received,
+      summary: s,
+    });
     if (hasFinance)
       for (const a of AGREEMENT) {
         const amount = s[a.key];
@@ -218,11 +248,36 @@ export async function financeOverview(
       spent: r2(s.totalSpent),
       income: r2(s.totalIncome),
       remaining: r2(s.remainingFromGross),
+      unclassified: bal.unclassified,
+      closed: !!p.closedAt,
+      received: r2(fin.received),
+      receivedInPeriod: r2(receivedInPeriod),
+      owed: bal.owed,
+      exec: bal.exec,
+      execOpen: bal.execOpen,
+      budgetDiff: bal.budgetDiff,
+      pendingExpenses: bal.pendingExpenses,
     });
   }
 
-  const sum = (k: "gross" | "net" | "vat" | "profit" | "spent" | "income" | "remaining") =>
-    r2(list.reduce((a, x) => a + x[k], 0));
+  const sum = (
+    k:
+      | "gross"
+      | "net"
+      | "vat"
+      | "profit"
+      | "spent"
+      | "income"
+      | "remaining"
+      | "owed"
+      | "execOpen"
+      | "budgetDiff",
+  ) => r2(list.reduce((a, x) => a + x[k], 0));
+  const monthly = [...months.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, v]) => ({ month, expense: r2(v.expense), income: r2(v.income) }));
+  // An obligation is money going out: a pending income entry is money expected in.
+  const pendingOut = pending.filter((x) => x.type === "expense");
   const totals = {
     gross: sum("gross"),
     net: sum("net"),
@@ -231,12 +286,26 @@ export async function financeOverview(
     spent: sum("spent"),
     income: sum("income"),
     remaining: sum("remaining"),
+    /** The three balances, each the sum of its own column in `projects`. Never added together. */
+    owed: sum("owed"),
+    execOpen: sum("execOpen"),
+    unclassified: sum("remaining"),
+    /** What closed and cancelled projects left of their execution budgets (a difference, not a need). */
+    budgetDiff: sum("budgetDiff"),
     margin: 0,
     projects: list.length,
+    closedProjects: list.filter((x) => x.closed).length,
     withoutFinance: list.filter((x) => !x.hasFinance).length,
-    pending: r2(pending.reduce((a, x) => a + x.amount, 0)),
+    pending: r2(pendingOut.reduce((a, x) => a + x.amount, 0)),
+    /** Pending income entries: expected in, so not an obligation. */
+    pendingIncome: r2(
+      pending.filter((x) => x.type !== "expense").reduce((a, x) => a + x.amount, 0),
+    ),
     unregistered: r2(unregistered.reduce((a, x) => a + x.amount, 0)),
     received: r2(received),
+    /** Entries dated in the period (what the monthly and category breakdowns add up to). */
+    periodExpense: r2(monthly.reduce((a, m) => a + m.expense, 0)),
+    periodIncome: r2(monthly.reduce((a, m) => a + m.income, 0)),
   };
   totals.margin = totals.gross ? r2((totals.profit / totals.gross) * 100) : 0;
 
@@ -263,14 +332,16 @@ export async function financeOverview(
     totals,
     projects: list,
     clients: [...byClient.values()].sort((a, b) => b.gross - a.gross),
-    monthly: [...months.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([month, v]) => ({ month, expense: r2(v.expense), income: r2(v.income) })),
+    monthly,
     categories: [...cats.entries()]
       .map(([label, amount]) => ({ label, amount: r2(amount) }))
       .sort((a, b) => b.amount - a.amount),
     obligations: {
-      pending: pending.sort((a, b) => a.date.localeCompare(b.date)),
+      // The list is what its total adds up: money going out. Income expected in is listed apart.
+      pending: pendingOut.sort((a, b) => a.date.localeCompare(b.date)),
+      pendingIncome: pending
+        .filter((x) => x.type !== "expense")
+        .sort((a, b) => a.date.localeCompare(b.date)),
       unregistered,
     },
     /** Data to complete so periods and statuses are right. */
