@@ -58,6 +58,6 @@ export function ReportFrame({
 }
 
 /** A number on a report: what it is, and the figure. */
-export function Figure(r: { label: string; value: string; tone?: "bad" | "good" }) {
+export function Figure(r: { label: string; value: string; hint?: string; tone?: "bad" | "good" }) {
   return <StatTile {...r} as="cell" />;
 }

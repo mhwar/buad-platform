@@ -369,11 +369,12 @@ function MyFollowups() {
   );
 }
 
+/** Two to a row; an amount too wide for its half takes a row of its own instead of spilling out. */
 function Num({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-xl bg-canvas/60 p-3">
+    <div className="flex-1 basis-[40%] rounded-xl bg-canvas/60 p-3">
       <p className="text-xs text-muted">{label}</p>
-      <p className="mt-0.5 text-lg font-bold">{value}</p>
+      <p className="mt-0.5 text-lg font-bold whitespace-nowrap">{value}</p>
       {hint && <p className="text-xs text-muted">{hint}</p>}
     </div>
   );
@@ -387,7 +388,7 @@ function SalesNumbers() {
       {!o ? (
         <div className="h-16 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
       ) : (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="flex flex-wrap gap-2">
           <Num
             label="فرص مفتوحة"
             value={String(o.pipeline.open.count)}
@@ -422,7 +423,7 @@ function ProjectNumbers() {
         <div className="h-16 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-wrap gap-2">
             <Num label="مشاريع جارية" value={String(q.data.counts.active ?? 0)} />
             <Num label="قيمة عقودها" value={money(value)} />
           </div>

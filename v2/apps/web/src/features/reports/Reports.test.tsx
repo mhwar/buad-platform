@@ -120,11 +120,20 @@ describe("portfolio report", () => {
     expect(
       await screen.findByText("المشاريع الجارية · 2 مشروع · مرتبة بالأقرب انتهاءً"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/· 17%/)).toBeInTheDocument(); // 25,000 of 150,000 collected
-    expect(screen.getByText("50%")).toBeInTheDocument(); // stages 2/4
+    expect(screen.getByText("17%")).toBeInTheDocument(); // 25,000 of 150,000 collected
+    expect(within(screen.getByRole("table")).getByText("50%")).toBeInTheDocument(); // stages 2/4
     expect(screen.getAllByText(/متأخر/).length).toBeGreaterThan(0);
     // The print sheet hides everything outside `print-root`: the table must be inside it.
     expect(screen.getByRole("table").closest(".print-root")).not.toBeNull();
+    // The phone's cards say what the table's rows say, and close with the same totals.
+    const cards = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.closest("ul")?.className.includes("md:hidden"));
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveTextContent(/قيمة العقد\u200f?100,000\s.*المحصّل\u200f?25,000\s/);
+    expect(cards[2]).toHaveTextContent(
+      /^الإجماليقيمة العقد\u200f?150,000\s.*المحصّل\u200f?25,000\s/,
+    );
   });
 });
 
@@ -147,10 +156,11 @@ describe("execution report", () => {
       "/reports/execution",
       ExecutionReport,
     );
-    expect(await screen.findByText("نورة")).toBeInTheDocument();
+    const table = within(await screen.findByRole("table"));
+    expect(await table.findByText("نورة")).toBeInTheDocument();
     expect(screen.getAllByText("75%").length).toBeGreaterThan(0);
     expect(screen.getAllByText("2.5 س").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("tab", { name: "حسب المشاريع" }));
-    await waitFor(() => expect(screen.getByText("ملتقى")).toBeInTheDocument());
+    await waitFor(() => expect(table.getByText("ملتقى")).toBeInTheDocument());
   });
 });

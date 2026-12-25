@@ -110,7 +110,7 @@ describe("Home «اليوم»", () => {
       "href",
       "/sales/r1",
     );
-    expect(screen.getByText(/1,500\.00|١٬٥٠٠/)).toBeInTheDocument(); // active contracts' value
+    expect(screen.getByText(/^\u200f?1,500\s/)).toBeInTheDocument(); // active contracts' value, without «.00»
   });
 
   it("ticks a task done from the home page", async () => {

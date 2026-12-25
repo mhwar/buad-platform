@@ -431,7 +431,7 @@ export function DocumentsPage() {
           </table>
         </Card>
       ) : (
-        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {shown.map((e) => (
             <li key={e.key}>
               <Card className="relative flex h-full items-start gap-3 p-4">
@@ -440,14 +440,15 @@ export function DocumentsPage() {
                   <button
                     type="button"
                     onClick={e.open}
-                    className="block w-full truncate text-start font-semibold after:absolute after:inset-0 after:rounded-2xl"
+                    className="block w-full text-start font-semibold break-words after:absolute after:inset-0 after:rounded-2xl"
                   >
                     {e.title}
                   </button>
-                  <p className="truncate text-xs text-muted">
+                  <p className="text-xs break-words text-muted">
                     {[KIND_LABEL[e.kind], e.clientName, e.projectName].filter(Boolean).join(" · ")}
                   </p>
-                  <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                    <Badge tone={e.tone}>{e.statusLabel}</Badge>
                     {e.outgoingNo && (
                       <span className="font-semibold text-brand">{e.outgoingNo}</span>
                     )}
@@ -461,8 +462,7 @@ export function DocumentsPage() {
                     <p className="mt-1 text-xs font-medium text-warning-ink">{e.waiting}</p>
                   )}
                 </div>
-                <div className="relative z-10 flex shrink-0 items-center gap-1">
-                  <Badge tone={e.tone}>{e.statusLabel}</Badge>
+                <div className="relative z-10 shrink-0">
                   <Menu items={e.menu} label={`إجراءات ${e.title}`} />
                 </div>
               </Card>
