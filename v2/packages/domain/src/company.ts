@@ -19,6 +19,8 @@ export type ProjectProfitLite = {
   remainingExec: number;
   /** The project's date in time (received → contract → start → first entry). */
   date?: string;
+  /** Financially closed: needs nothing more for execution, whatever its status says. */
+  closed?: boolean;
 };
 export type DistributionLite = {
   status: "draft" | "completed";
@@ -101,11 +103,14 @@ export function retainedTotals(dists: DistributionLite[]) {
   };
 }
 
-/** Money that must stay in the bank: what active projects still need for execution. */
+/**
+ * Money that must stay in the bank: what active projects still need for execution. A
+ * financially closed project needs nothing, even if its status was set back to active.
+ */
 export const bankMinimum = (projects: ProjectProfitLite[]) =>
   r2(
     projects
-      .filter((p) => p.status === "active")
+      .filter((p) => p.status === "active" && !p.closed)
       .reduce((s, p) => s + Math.max(0, p.remainingExec), 0),
   );
 
