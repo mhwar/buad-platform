@@ -164,6 +164,21 @@ describe("the three balances on the project page", () => {
     expect(within(tile).getByRole("note")).toHaveTextContent(BALANCE_DEFS.unclassified.note);
   });
 
+  it("an overrun execution budget is shown as a loss, not in green", async () => {
+    const f = fixture();
+    stubApi({
+      "GET /api/projects/p1/finance": () => ({
+        ...f,
+        summary: { ...f.summary, remainingExec: -1500 },
+      }),
+    });
+    await renderWithApp(<ContractSummary projectId="p1" canEdit={false} onSettings={() => {}} />);
+    const row = (await screen.findByText(BALANCE_DEFS.exec.label)).closest("li") as HTMLElement;
+    const figure = within(row).getByText(/1,500/);
+    expect(figure).toHaveClass("text-danger-ink");
+    expect(figure).not.toHaveClass("text-success-ink");
+  });
+
   it("names the execution balance «فرق الميزانية» once the project is closed, same number", async () => {
     const f = fixture();
     stubApi({ "GET /api/projects/p1/finance": () => f });

@@ -385,7 +385,14 @@ export function ContractSummary({
         <Row sign="=" label="المتاح للتنفيذ" v={s.available} strong />
         <Row sign="−" label="المصاريف التشغيلية" v={s.opExpenses} tone="neg" />
         <li className="my-1.5 border-t" />
-        <Row sign="=" label={execName} v={s.remainingExec} strong tone="pos" info={exec.toggle} />
+        <Row
+          sign="="
+          label={execName}
+          v={s.remainingExec}
+          strong
+          tone={s.remainingExec < 0 ? "neg" : "pos"}
+          info={exec.toggle}
+        />
         {exec.panel && <li>{exec.panel}</li>}
       </ul>
       <div className="mt-5 space-y-2.5 text-xs">
