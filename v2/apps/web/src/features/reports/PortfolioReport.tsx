@@ -80,7 +80,7 @@ export function PortfolioReport() {
   return (
     <ReportFrame
       title="محفظة المشاريع"
-      subtitle={`${items.length} مشروع · مرتبة بالأقرب انتهاءً`}
+      subtitle={`${scope === "running" ? "المشاريع الجارية" : "كل المشاريع"} · ${items.length} مشروع · مرتبة بالأقرب انتهاءً`}
       onExcel={items.length ? excel : undefined}
       controls={
         <Segmented<Scope>

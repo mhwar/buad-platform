@@ -418,7 +418,11 @@ const productRoute = createRoute({
 const financeReportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/finance/report",
-  validateSearch: lenient(periodSearch),
+  validateSearch: lenient({
+    ...periodSearch,
+    client: z.string().optional(),
+    status: z.string().optional(),
+  }),
   beforeLoad: needs("treasury.view"),
   component: ReportPage,
 });

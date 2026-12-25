@@ -458,6 +458,33 @@
 .doc-fit-inner .doc-sheet {
   margin: 0;
 }
+/* A report that is a screen, not A4 sheets: it prints wide, with margins, in its own colours,
+   and its table is neither clipped nor cut in the middle of a row. */
+@page report {
+  size: A4 landscape;
+  margin: 12mm;
+}
+@media print {
+  .print-report {
+    page: report;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .print-report .overflow-x-auto {
+    overflow: visible;
+    border-radius: 0;
+  }
+  .print-report table {
+    min-width: 0;
+  }
+  .print-report :is(tr, li) {
+    break-inside: avoid;
+  }
+  /* The totals close the table once, not at the foot of every page. */
+  .print-report tfoot {
+    display: table-row-group;
+  }
+}
 @media print {
   .doc-fit {
     height: auto !important;

@@ -93,7 +93,7 @@ export function FinancePage() {
       </Button>
       <Link
         to="/finance/report"
-        search={{ from: period.from, to: period.to }}
+        search={tab === "overview" ? period : { from: period.from, to: period.to }}
         className="inline-flex items-center gap-2 rounded-lg bg-brand px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-brand-strong dark:text-canvas"
       >
         <FileBarChart2 className="size-4" /> التقرير المالي

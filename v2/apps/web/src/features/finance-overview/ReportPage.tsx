@@ -8,6 +8,7 @@ import { day, fromEpoch, pct, sar } from "../../lib/format";
 import { FitToWidth } from "../documents/FitToWidth";
 import { type Block, PagedSheets } from "../documents/Pages";
 import { PdfButton } from "../documents/PdfButton";
+import { label, PROJECT_STATUS_LABELS } from "../labels";
 import { type Period, periodQs, type Report, reportQuery } from "./api";
 import { monthLabel } from "./charts";
 import {
@@ -30,10 +31,19 @@ const periodText = (p: Period) =>
     ? `من ${p.from ? day(p.from) : "البداية"} إلى ${p.to ? day(p.to) : "اليوم"}`
     : "كل الفترات";
 
+/** «العميل: … · الحالة: …», or nothing when the report covers every project. */
+const filterText = ({ filter: f }: Report) =>
+  [
+    f.clientName && `العميل: ${f.clientName}`,
+    f.status && `الحالة: ${label(PROJECT_STATUS_LABELS, f.status)}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 /** «التقرير المالي»: the dashboard as an A4 report on the letterhead (print, PDF, Excel). */
 export function ReportPage() {
   const s = route.useSearch();
-  const period: Period = { from: s.from, to: s.to };
+  const period: Period = { from: s.from, to: s.to, client: s.client, status: s.status };
   const q = useQuery(reportQuery(period));
   const co = useQuery(companyOverviewQuery(period));
   const dists = useQuery(distributionsQuery);
@@ -48,6 +58,7 @@ export function ReportPage() {
       />
     );
   const r = q.data;
+  const only = filterText(r);
   return (
     <>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3 print:hidden">
@@ -58,7 +69,10 @@ export function ReportPage() {
             </Link>
           </nav>
           <h1 className="text-xl font-bold">التقرير المالي</h1>
-          <p className="text-xs text-muted">{periodText(period)}</p>
+          <p className="text-xs text-muted">
+            {periodText(period)}
+            {only && ` · ${only}`}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => downloadCsv(r, period)}>
@@ -80,7 +94,8 @@ export function ReportPage() {
             style={SHEET_STYLE}
             header={r.org.urls.headerAsset}
             footer={r.org.urls.footerAsset}
-            blocks={reportBlocks(r, period, co.data, dists.data)}
+            // The company's own books are not one client's or one status's: they stay out of it.
+            blocks={reportBlocks(r, period, only ? undefined : co.data, dists.data)}
           />
         </FitToWidth>
       </div>
@@ -101,6 +116,7 @@ function reportBlocks(
     return (!period.from || day >= period.from) && (!period.to || day <= period.to);
   });
   const t = r.totals;
+  const only = filterText(r);
   return [
     {
       key: "intro",
@@ -115,6 +131,11 @@ function reportBlocks(
               <p>
                 <b>الفترة:</b> {periodText(period)}
               </p>
+              {only && (
+                <p>
+                  <b>يقتصر على:</b> {only}
+                </p>
+              )}
             </div>
             <div>
               <p>
@@ -147,7 +168,7 @@ function reportBlocks(
     ...section(
       "prj",
       "ربحية المشاريع",
-      [30, 18, 16, 18, 8, 10],
+      [28, 17, 16, 16, 9, 14],
       ["المشروع", "قيمة العقد", "المصروف", "صافي الربح", "الهامش", "الحالة"],
       [...r.projects]
         .sort((a, b) => b.profit - a.profit)
@@ -162,7 +183,10 @@ function reportBlocks(
           sar(p.spent),
           sar(p.profit),
           pct(p.margin),
-          p.hasFinance ? "—" : "بلا مالية",
+          <>
+            {label(PROJECT_STATUS_LABELS, p.status)}
+            {!p.hasFinance && <span className="st-sub">بلا مالية</span>}
+          </>,
         ]),
       ["الإجمالي", sar(t.gross), sar(t.spent), sar(t.profit), pct(t.margin), ""],
     ),
@@ -241,6 +265,7 @@ function reportBlocks(
       node: (
         <p className="st-note">
           تُحسب الأرقام من مالية كل مشروع. المشاريع تدخل الفترة بتاريخ عقدها، والقيود بتاريخها.
+          {only && " التقرير مقتصر على اختياركم، فلا يشمل مالية الشركة ولا التوزيعات."}
         </p>
       ),
     },
@@ -255,6 +280,7 @@ export function reportCsv(r: Report, period: Period) {
   const lines: (string | number)[][] = [
     ["التقرير المالي", r.org.name],
     ["الفترة", periodText(period)],
+    ...(filterText(r) ? [["يقتصر على", filterText(r)]] : []),
     [],
     ["الملخص"],
     ["قيمة العقود (شامل الضريبة)", t.gross],

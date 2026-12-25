@@ -295,13 +295,21 @@ export const financeOverviewApp = new Hono<Env>()
     });
   })
   .get("/report", zValidator("query", periodQuery), async (c) => {
-    const { from, to } = c.req.valid("query");
+    const { from, to, client, status } = c.req.valid("query");
     const db = c.get("db");
     const orgId = c.get("user").orgId;
     const org = await loadOrgProfile(db, orgId);
+    // Named here, so the report can say whose it is even when the client has no projects in it.
+    const [named] = client
+      ? await db
+          .select({ name: clients.name })
+          .from(clients)
+          .where(and(eq(clients.orgId, orgId), eq(clients.id, client)))
+      : [];
     return c.json({
       ok: true,
-      ...(await financeOverview(db, orgId, from, to)),
+      ...(await financeOverview(db, orgId, from, to, { clientId: client, status })),
+      filter: { clientName: client ? (named?.name ?? "—") : "", status: status ?? "" },
       org: { name: org.name, reg: org.reg, tax: org.tax, urls: org.urls },
       generatedAt: Math.floor(Date.now() / 1000),
     });

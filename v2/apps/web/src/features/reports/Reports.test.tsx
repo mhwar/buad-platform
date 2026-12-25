@@ -117,10 +117,14 @@ describe("portfolio report", () => {
       }),
     });
     await open("/reports/portfolio", "/reports/portfolio", PortfolioReport);
-    expect(await screen.findByText("2 مشروع · مرتبة بالأقرب انتهاءً")).toBeInTheDocument();
+    expect(
+      await screen.findByText("المشاريع الجارية · 2 مشروع · مرتبة بالأقرب انتهاءً"),
+    ).toBeInTheDocument();
     expect(screen.getByText(/· 17%/)).toBeInTheDocument(); // 25,000 of 150,000 collected
     expect(screen.getByText("50%")).toBeInTheDocument(); // stages 2/4
     expect(screen.getAllByText(/متأخر/).length).toBeGreaterThan(0);
+    // The print sheet hides everything outside `print-root`: the table must be inside it.
+    expect(screen.getByRole("table").closest(".print-root")).not.toBeNull();
   });
 });
 
