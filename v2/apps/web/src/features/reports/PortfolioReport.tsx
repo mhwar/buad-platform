@@ -116,14 +116,13 @@ export function PortfolioReport() {
         />
       </ul>
       <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[62rem] text-sm">
+        <table className="w-full min-w-[56rem] text-sm">
           <thead className="border-b bg-canvas/60 text-xs text-muted">
             <tr>
               {[
                 "المشروع",
                 "العميل",
                 "الحالة",
-                FIN_CLOSE_LABEL,
                 "الانتهاء",
                 "التنفيذ",
                 "قيمة العقد",
@@ -160,10 +159,10 @@ export function PortfolioReport() {
                     <Badge tone={STATUS_TONE[p.status]}>
                       {label(PROJECT_STATUS_LABELS, p.status)}
                     </Badge>
-                  </td>
-                  {/* Execution status is not the financial close: each has its own column. */}
-                  <td className={`p-3 whitespace-nowrap ${p.closedAt ? "" : "text-muted"}`}>
-                    {finCloseLabel(!!p.closedAt)}
+                    {/* The financial close is not the work's status: named apart, in the same cell. */}
+                    <span className="mt-1 block text-xs whitespace-nowrap text-muted">
+                      {finCloseLabel(!!p.closedAt)}
+                    </span>
                   </td>
                   <td
                     className={`p-3 whitespace-nowrap ${p.late ? "font-semibold text-danger-ink" : ""}`}
@@ -193,7 +192,7 @@ export function PortfolioReport() {
           {items.length > 0 && (
             <tfoot className="border-t bg-canvas/60 font-semibold">
               <tr>
-                <td className="p-3" colSpan={6}>
+                <td className="p-3" colSpan={5}>
                   الإجمالي
                 </td>
                 <td className="p-3 tabular-nums">{money(contract)}</td>

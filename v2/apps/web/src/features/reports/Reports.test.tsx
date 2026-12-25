@@ -159,7 +159,8 @@ describe("portfolio report", () => {
     });
     await open("/reports/portfolio", "/reports/portfolio", PortfolioReport);
     await screen.findByText("2 مشروع · مرتبة بالأقرب انتهاءً");
-    expect(screen.getByRole("columnheader", { name: FIN_CLOSE_LABEL })).toBeInTheDocument();
+    // Under the status, not a column of its own: the table still fits a laptop screen.
+    expect(screen.queryByRole("columnheader", { name: FIN_CLOSE_LABEL })).toBeNull();
     const row = (name: string) => within(screen.getByText(name).closest("tr") as HTMLElement);
     expect(row("أ").getByText("مقفل مالياً")).toBeInTheDocument();
     expect(row("ب").getByText("غير مقفل")).toBeInTheDocument();
