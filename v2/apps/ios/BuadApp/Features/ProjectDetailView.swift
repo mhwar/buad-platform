@@ -688,7 +688,7 @@ struct ProjectDetailView: View {
         }
     }
 
-    /// «غير مصنّف من العقد»: once the contract is collected what is left of it must not float — it
+    /// «غير المصنّف من العقد»: once the contract is collected what is left of it must not float — it
     /// becomes profit (an income entry «فائض المشروع») or an expense of the project.
     @ViewBuilder private func unclassified(_ f: ProjectFinance) -> some View {
         let gross = f.summary.grossTotal
@@ -696,7 +696,7 @@ struct ProjectDetailView: View {
         if canEditEntries, gross > 0, f.received >= gross - 50, left > 50 {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("غير مصنّف من العقد").font(.subheadline.weight(.semibold))
+                    Text("غير المصنّف من العقد").font(.subheadline.weight(.semibold))
                     Spacer()
                     Text(Fmt.sar(left)).font(.subheadline.weight(.bold)).monospacedDigit()
                 }
@@ -910,7 +910,15 @@ struct ProjectDetailView: View {
         money("المتاح للتنفيذ", s.available, sign: "=", strong: true)
         money("المصاريف التشغيلية", s.opExpenses, sign: "−")
         Divider()
-        money("المتبقي للتنفيذ", s.remainingExec, sign: "=", strong: true)
+        // Financially closed (or cancelled): nothing more is needed for execution, so the same figure
+        // is a budget difference, kept visible and possibly negative (domain execLabel).
+        if closed || status == "cancelled" {
+            money("فرق الميزانية", s.remainingExec, sign: "=", strong: true)
+            Text(s.remainingExec < 0 ? "(تجاوز ميزانية التنفيذ)" : "(لم يُصرف من ميزانية التنفيذ)")
+                .font(.caption).foregroundStyle(Buad.muted)
+        } else {
+            money("المتبقي للتنفيذ", s.remainingExec, sign: "=", strong: true)
+        }
     }
 
     @ViewBuilder private func receiptsList(_ f: ProjectFinance) -> some View {

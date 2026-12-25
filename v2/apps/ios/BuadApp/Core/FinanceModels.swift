@@ -168,6 +168,9 @@ struct FinanceOverview: Decodable {
         let margin: Double
         let projects: Int
         let withoutFinance: Int
+        /// The balances, each under its own name (never added together); nil from an older server.
+        /// `remaining` above is the unclassified part of the contracts, not a collection balance.
+        let owed, execOpen, budgetDiff, pendingIncome: Int?
     }
 
     struct ProjectRow: Decodable, Identifiable {
@@ -251,7 +254,10 @@ struct FinanceOverview: Decodable {
     let quality: [Quality]
 
     private enum K: String, CodingKey { case totals, projects, monthly, categories, obligations, quality }
-    private enum T: String, CodingKey { case gross, vat, profit, spent, received, remaining, pending, unregistered, margin, projects, withoutFinance }
+    private enum T: String, CodingKey {
+        case gross, vat, profit, spent, received, remaining, pending, unregistered, margin, projects, withoutFinance
+        case owed, execOpen, budgetDiff, pendingIncome
+    }
     private enum O: String, CodingKey { case pending, unregistered }
 
     init(from decoder: Decoder) throws {
@@ -262,7 +268,9 @@ struct FinanceOverview: Decodable {
             spent: t.halalasFromRiyals(.spent), received: t.halalasFromRiyals(.received),
             remaining: t.halalasFromRiyals(.remaining), pending: t.halalasFromRiyals(.pending),
             unregistered: t.halalasFromRiyals(.unregistered), margin: t.double(.margin),
-            projects: t.int(.projects), withoutFinance: t.int(.withoutFinance)
+            projects: t.int(.projects), withoutFinance: t.int(.withoutFinance),
+            owed: t.optionalHalalasFromRiyals(.owed), execOpen: t.optionalHalalasFromRiyals(.execOpen),
+            budgetDiff: t.optionalHalalasFromRiyals(.budgetDiff), pendingIncome: t.optionalHalalasFromRiyals(.pendingIncome)
         )
         projects = (try? c.decode([ProjectRow].self, forKey: .projects)) ?? []
         monthly = (try? c.decode([Month].self, forKey: .monthly)) ?? []

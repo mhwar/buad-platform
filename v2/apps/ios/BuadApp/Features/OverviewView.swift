@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// «المالية ← النظرة العامة» (features/finance-overview/FinancePage.tsx Dashboard), read-only:
-/// the period, the six headline figures with ▲▼ against the previous period, the data to complete,
+/// the period, the headline figures (six, plus the two balances a newer server sends) with ▲▼ against
+/// the previous period, the data to complete,
 /// the monthly movement, expenses by category, project profitability and open obligations.
 /// Every figure is GET /api/finance/overview for the period, as the server computes it.
 struct OverviewView: View {
@@ -185,8 +186,16 @@ struct OverviewView: View {
                      delta: p.map { delta(t.received, $0.received, label) })
                 tile("المصروفات", Fmt.sar(t.spent), delta: p.map { delta(t.spent, $0.spent, label, lowerIsBetter: true) })
             }
+            // The three balances, each on its own (never added together). The first two come with the
+            // newer server only, and always as a pair, so the grid keeps full rows either way.
+            if let owed = t.owed, let execOpen = t.execOpen {
+                GridRow {
+                    tile("المتبقي على العملاء", Fmt.sar(owed))
+                    tile("المتبقي للتنفيذ", Fmt.sar(execOpen), sub: "المشاريع المفتوحة", tone: execOpen < 0 ? .bad : nil)
+                }
+            }
             GridRow {
-                tile("المتبقي من العقود", Fmt.sar(t.remaining), tone: t.remaining < 0 ? .bad : nil)
+                tile("غير المصنّف من العقود", Fmt.sar(t.remaining), tone: t.remaining < 0 ? .bad : nil)
                 tile("التزامات قائمة", Fmt.sar(t.pending + t.unregistered), sub: Fmt.items(items), tone: items > 0 ? .warn : nil)
             }
         }

@@ -146,7 +146,8 @@ struct YearReviewView: View {
             HStack {
                 stat(p.estimated ? "العقد (تقديري)" : "العقد", Fmt.short(p.gross))
                 stat("المستلم", Fmt.short(p.received))
-                stat("المتبقي", Fmt.short(p.remaining), warn: p.remaining > 0 && p.status == "completed")
+                // Contract − received: owed by the client, except a cancelled project (its rest is not claimed).
+                stat(p.status == "cancelled" ? "غير محصَّل" : "على العميل", Fmt.short(p.remaining), warn: p.remaining > 0 && p.status == "completed")
             }
             Text(p.lastReceipt.isEmpty ? "لا استلامات" : "آخر استلام \(Fmt.day(p.lastReceipt))" + (p.receivedYear > 0 ? " · في \(String(year)): \(Fmt.short(p.receivedYear))" : ""))
                 .font(.caption).foregroundStyle(Buad.muted)

@@ -14,6 +14,13 @@ extension KeyedDecodingContainer {
         return 0
     }
 
+    /// The same, or nil when the key is not sent (a field an older server does not have yet).
+    func optionalHalalasFromRiyals(_ key: Key) -> Int? {
+        if let v = try? decodeIfPresent(Double.self, forKey: key) { return Int((v * 100).rounded()) }
+        if let v = try? decodeIfPresent(String.self, forKey: key), let n = Double(v) { return Int((n * 100).rounded()) }
+        return nil
+    }
+
     func double(_ key: Key) -> Double {
         if let v = try? decodeIfPresent(Double.self, forKey: key) { return v }
         if let v = try? decodeIfPresent(String.self, forKey: key), let n = Double(v) { return n }

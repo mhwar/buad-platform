@@ -127,7 +127,7 @@ struct QuarterView: View {
                         Text([Fmt.ltr(r.number), r.clientName].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Buad.muted)
                         HStack {
                             stat("المستلم", Fmt.short(r.receivedInPeriod)); stat("متحقق", Fmt.short(r.realizedInPeriod))
-                            stat("وُزّع", Fmt.short(r.distributed)); stat("المتبقي", Fmt.short(r.available), bad: r.available < 0)
+                            stat("وُزّع", Fmt.short(r.distributed)); stat("للتوزيع", Fmt.short(r.available), bad: r.available < 0)
                         }
                         let flags = r.flags.compactMap(Self.flag)
                         if !flags.isEmpty { Text(flags.joined(separator: " · ")).font(.caption2).foregroundStyle(Buad.warningInk) }
