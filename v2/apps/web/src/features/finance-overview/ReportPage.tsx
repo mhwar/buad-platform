@@ -1,3 +1,10 @@
+import {
+  BALANCE_DEFS,
+  BUDGET_DIFF_LABEL,
+  BUDGET_DIFF_NOTE,
+  FIN_CLOSE_LABEL,
+  finCloseLabel,
+} from "@buad/domain";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Download, Printer } from "lucide-react";
@@ -8,6 +15,7 @@ import { day, fromEpoch, pct, sar } from "../../lib/format";
 import { FitToWidth } from "../documents/FitToWidth";
 import { type Block, PagedSheets } from "../documents/Pages";
 import { PdfButton } from "../documents/PdfButton";
+import { label, PROJECT_STATUS_LABELS } from "../labels";
 import { type Period, periodQs, type Report, reportQuery } from "./api";
 import { monthLabel } from "./charts";
 import {
@@ -16,6 +24,19 @@ import {
   type Distribution,
   distributionsQuery,
 } from "./company-api";
+import {
+  BUDGET_DIFF_SECTION,
+  balanceLines,
+  budgetDiffRows,
+  hasPeriod,
+  isSettled,
+  PENDING_INCOME_LABEL,
+  PERIOD_BASIS,
+  PERIOD_BASIS_TEXT,
+  PERIOD_EXPENSE_LABEL,
+  unclassifiedOf,
+  vatRows,
+} from "./overview-figures";
 import { section } from "./report-blocks";
 
 const route = getRouteApi("/finance/report");
@@ -88,7 +109,8 @@ export function ReportPage() {
   );
 }
 
-function reportBlocks(
+/** The report's sections as page blocks (exported so the sections can be tested). */
+export function reportBlocks(
   r: Report,
   period: Period,
   company?: CompanyOverview,
@@ -101,6 +123,8 @@ function reportBlocks(
     return (!period.from || day >= period.from) && (!period.to || day <= period.to);
   });
   const t = r.totals;
+  const pendingIncome = r.obligations.pendingIncome ?? [];
+  const diffs = budgetDiffRows(r.projects);
   return [
     {
       key: "intro",
@@ -138,9 +162,14 @@ function reportBlocks(
         ["قيمة العقود قبل الضريبة", sar(t.net)],
         ["ضريبة القيمة المضافة", sar(t.vat)],
         ["المصروفات", sar(t.spent)],
+        // With a period, the line above is the listed projects' whole life: say the period's too.
+        ...(hasPeriod(period) ? [[PERIOD_EXPENSE_LABEL, sar(t.periodExpense ?? 0)]] : []),
         ["صافي الربح", `${sar(t.profit)} (هامش ${pct(t.margin)})`],
-        ["المتبقي من العقود", sar(t.remaining)],
-        ["قيود معلّقة", sar(t.pending)],
+        ["المستلم من العملاء", sar(t.received)],
+        // Three balances, three lines: never one «المتبقي».
+        ...balanceLines(t).map((l) => [l.label, sar(l.amount)]),
+        ["مصروفات معلّقة (قيود لم تُدفع)", sar(t.pending)],
+        ...(t.pendingIncome ? [[PENDING_INCOME_LABEL, sar(t.pendingIncome)]] : []),
         ["بنود اتفاقية غير مسجّلة", sar(t.unregistered)],
       ],
     ),
@@ -166,6 +195,58 @@ function reportBlocks(
         ]),
       ["الإجمالي", sar(t.gross), sar(t.spent), sar(t.profit), pct(t.margin), ""],
     ),
+    // The balances get a table of their own: ten columns would not be readable on a page.
+    ...section(
+      "bal",
+      "أرصدة المشاريع",
+      [31, 18, 18, 18, 15],
+      [
+        "المشروع",
+        BALANCE_DEFS.owed.label,
+        BALANCE_DEFS.exec.label,
+        BALANCE_DEFS.unclassified.label,
+        FIN_CLOSE_LABEL,
+      ],
+      [...r.projects]
+        .sort((a, b) => b.profit - a.profit)
+        .map((p) => [
+          <>
+            {p.name}
+            <span className="st-sub">
+              {label(PROJECT_STATUS_LABELS, p.status)} · <span dir="ltr">{p.number}</span>
+            </span>
+          </>,
+          sar(p.owed ?? 0),
+          // A closed or cancelled project needs nothing more: its difference has its own section.
+          isSettled(p) ? "—" : sar(p.execOpen ?? 0),
+          sar(unclassifiedOf(p)),
+          finCloseLabel(!!p.closed),
+        ]),
+      [
+        "الإجمالي",
+        sar(t.owed ?? 0),
+        sar(t.execOpen ?? 0),
+        sar(t.unclassified ?? t.remaining ?? 0),
+        `${t.closedProjects ?? 0} ${finCloseLabel(true)}`,
+      ],
+    ),
+    ...(diffs.length
+      ? [
+          ...section(
+            "bdf",
+            BUDGET_DIFF_SECTION,
+            [45, 30, 25],
+            ["المشروع", "الحالة", BUDGET_DIFF_LABEL],
+            diffs.map((p) => [
+              p.name,
+              `${label(PROJECT_STATUS_LABELS, p.status)} · ${finCloseLabel(!!p.closed)}`,
+              sar(p.budgetDiff),
+            ]),
+            ["الإجمالي", "", sar(t.budgetDiff ?? 0)],
+          ),
+          { key: "bdf-note", node: <p className="st-note">{BUDGET_DIFF_NOTE}</p> },
+        ]
+      : []),
     ...section(
       "mon",
       "الحركة الشهرية",
@@ -198,12 +279,28 @@ function reportBlocks(
         ]),
       ],
     ),
+    // Expected in, so listed apart and never added to the obligations.
+    ...(pendingIncome.length
+      ? section(
+          "pin",
+          PENDING_INCOME_LABEL,
+          [45, 30, 25],
+          ["البند", "المشروع", "المبلغ"],
+          pendingIncome.map((p) => [
+            `${p.description} (معلّق ${day(p.date)})`,
+            p.projectName,
+            sar(p.amount),
+          ]),
+          ["الإجمالي", "", sar(t.pendingIncome ?? 0)],
+        )
+      : []),
     ...section(
       "vat",
       "ضريبة القيمة المضافة حسب المشروع",
       [40, 30, 30],
       ["المشروع", "قبل الضريبة", "الضريبة"],
-      r.projects.filter((p) => p.vat > 0).map((p) => [p.name, sar(p.net), sar(p.vat)]),
+      // Every project with a contract amount, so the rows add up to the total under them.
+      vatRows(r.projects).map((p) => [p.name, sar(p.net), sar(p.vat)]),
       ["الإجمالي", sar(t.net), sar(t.vat)],
     ),
     ...(company
@@ -239,9 +336,12 @@ function reportBlocks(
     {
       key: "note",
       node: (
-        <p className="st-note">
-          تُحسب الأرقام من مالية كل مشروع. المشاريع تدخل الفترة بتاريخ عقدها، والقيود بتاريخها.
-        </p>
+        <div className="st-note">
+          <p>تُحسب الأرقام من مالية كل مشروع.</p>
+          {PERIOD_BASIS.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
       ),
     },
   ];
@@ -252,6 +352,9 @@ const cell = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
 /** One CSV (UTF-8 BOM for Excel) with titled sections. */
 export function reportCsv(r: Report, period: Period) {
   const t = r.totals;
+  const pendingIncome = r.obligations.pendingIncome ?? [];
+  const diffs = budgetDiffRows(r.projects);
+  const UNCLASSIFIED = BALANCE_DEFS.unclassified.plural;
   const lines: (string | number)[][] = [
     ["التقرير المالي", r.org.name],
     ["الفترة", periodText(period)],
@@ -263,7 +366,14 @@ export function reportCsv(r: Report, period: Period) {
     ["المصروفات", t.spent],
     ["صافي الربح", t.profit],
     ["هامش الربح %", t.margin],
-    ["المتبقي من العقود", t.remaining],
+    // The unclassified total first: its cell never moved (it was headed «المتبقي من العقود»).
+    ...balanceLines(t)
+      .sort((a, b) => Number(b.label === UNCLASSIFIED) - Number(a.label === UNCLASSIFIED))
+      .map((l) => [l.label, l.amount]),
+    ["المستلم من العملاء", t.received],
+    ...(hasPeriod(period) ? [[PERIOD_EXPENSE_LABEL, t.periodExpense ?? 0]] : []),
+    // After the old summary rows, so each of them stays in its cell.
+    ["أساس الفترة", PERIOD_BASIS_TEXT],
     [],
     ["ربحية المشاريع"],
     [
@@ -276,7 +386,16 @@ export function reportCsv(r: Report, period: Period) {
       "المصروف",
       "صافي الربح",
       "الهامش %",
-      "المتبقي",
+      // The same column as before (it was headed «المتبقي»), under its real name.
+      BALANCE_DEFS.unclassified.label,
+      // Appended at the end, so files built on the first ten columns keep working.
+      "المستلم",
+      BALANCE_DEFS.owed.label,
+      BALANCE_DEFS.exec.label,
+      BUDGET_DIFF_LABEL,
+      FIN_CLOSE_LABEL,
+      "تاريخ المشروع",
+      "المستلم في الفترة",
     ],
     ...r.projects.map((p) => [
       p.number,
@@ -289,6 +408,13 @@ export function reportCsv(r: Report, period: Period) {
       p.profit,
       p.margin,
       p.remaining,
+      p.received ?? 0,
+      p.owed ?? 0,
+      p.execOpen ?? 0,
+      p.budgetDiff ?? 0,
+      finCloseLabel(!!p.closed),
+      p.date,
+      p.receivedInPeriod ?? 0,
     ]),
     [],
     ["الحركة الشهرية"],
@@ -306,6 +432,35 @@ export function reportCsv(r: Report, period: Period) {
       p.projectName,
       p.amount,
     ]),
+    // New sections go after the existing ones.
+    ...(pendingIncome.length
+      ? [
+          [],
+          [PENDING_INCOME_LABEL],
+          ["البند", "المشروع", "المبلغ"],
+          ...pendingIncome.map((p) => [
+            `${p.description} (معلّق ${p.date})`,
+            p.projectName,
+            p.amount,
+          ]),
+          ["الإجمالي", "", t.pendingIncome ?? 0],
+        ]
+      : []),
+    ...(diffs.length
+      ? [
+          [],
+          [BUDGET_DIFF_SECTION],
+          ["المشروع", "الحالة", FIN_CLOSE_LABEL, BUDGET_DIFF_LABEL],
+          ...diffs.map((p) => [
+            p.name,
+            label(PROJECT_STATUS_LABELS, p.status),
+            finCloseLabel(!!p.closed),
+            p.budgetDiff,
+          ]),
+          ["الإجمالي", "", "", t.budgetDiff ?? 0],
+          [BUDGET_DIFF_NOTE],
+        ]
+      : []),
   ];
   return `﻿${lines.map((l) => l.map(cell).join(",")).join("\r\n")}`;
 }

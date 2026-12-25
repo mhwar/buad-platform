@@ -18,9 +18,33 @@ export type OverviewProject = {
   margin: number;
   spent: number;
   income: number;
+  /** «غير المصنّف من العقد» under its old name (kept by the server for older clients). */
   remaining: number;
+  /** The same number under its real name. */
+  unclassified: number;
+  /** Financially closed: a state of its own, apart from `status` («مكتمل» is not «مقفل مالياً»). */
+  closed: boolean;
+  /** Approved receipts: all so far, and those dated in the period. */
+  received: number;
+  receivedInPeriod: number;
+  /** «المتبقي على العميل». */
+  owed: number;
+  /** «المتبقي للتنفيذ» as it is; then exactly one of: still open, or a closed project's difference. */
+  exec: number;
+  execOpen: number;
+  budgetDiff: number;
+  /** Registered but not paid yet: already inside `exec`, shown apart. */
+  pendingExpenses: number;
 };
-/** Amounts in riyals. */
+type PendingEntry = {
+  projectId: string;
+  projectName: string;
+  date: string;
+  description: string;
+  type: string;
+  amount: number;
+};
+/** Amounts in riyals. Each total is the sum of its column over `projects`. */
 export type Overview = {
   period: { from: string; to: string };
   totals: {
@@ -29,29 +53,39 @@ export type Overview = {
     vat: number;
     profit: number;
     margin: number;
+    /** Whole-life expenses of the listed projects (not only the period's entries). */
     spent: number;
     income: number;
+    /** The unclassified total under its old name. */
     remaining: number;
+    /** The three balances, each on its own: never added together. */
+    owed: number;
+    execOpen: number;
+    unclassified: number;
+    /** What closed and cancelled projects left of their execution budgets. */
+    budgetDiff: number;
     projects: number;
+    closedProjects: number;
     withoutFinance: number;
+    /** Pending expense entries only (money going out). */
     pending: number;
+    /** Pending income entries: expected in, so not an obligation. */
+    pendingIncome: number;
     unregistered: number;
-    /** Money received from clients in the period. */
+    /** Approved receipts dated in the period (= Σ projects[].receivedInPeriod). */
     received: number;
+    /** Entries dated in the period (= what the monthly and category breakdowns add up to). */
+    periodExpense: number;
+    periodIncome: number;
   };
   projects: OverviewProject[];
   clients: { id: string; name: string; projects: number; gross: number; profit: number }[];
   monthly: { month: string; expense: number; income: number }[];
   categories: { label: string; amount: number }[];
   obligations: {
-    pending: {
-      projectId: string;
-      projectName: string;
-      date: string;
-      description: string;
-      type: string;
-      amount: number;
-    }[];
+    /** Expense entries only. */
+    pending: PendingEntry[];
+    pendingIncome: PendingEntry[];
     unregistered: { projectId: string; projectName: string; item: string; amount: number }[];
   };
   quality: {
