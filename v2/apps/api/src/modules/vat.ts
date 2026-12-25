@@ -597,6 +597,9 @@ export const vatApp = new Hono<Env>()
         .limit(1);
       if (!e || e.cat !== "vat" || e.status === "cancelled")
         return c.json({ ok: false, error: "not_found" }, 404);
+      // Moving it cancels a project entry: not on a closed project (reopen first).
+      const owner = await projectVatPct(db, me.orgId, v.projectId);
+      if (typeof owner === "string") return c.json({ ok: false, error: owner }, 409);
       const [f] = await db
         .select()
         .from(vatFilings)
@@ -698,6 +701,14 @@ export const vatApp = new Hono<Env>()
     const vatPct = await projectVatPct(db, me.orgId, v.projectId);
     if (vatPct === null) return c.json({ ok: false, error: "not_found" }, 404);
     if (typeof vatPct === "string") return c.json({ ok: false, error: vatPct }, 409);
+    // The lock is the invoice's own project's, whatever project the body names.
+    const [own] = await db
+      .select({ closedAt: projects.closedAt })
+      .from(salesInvoices)
+      .innerJoin(projects, eq(projects.id, salesInvoices.projectId))
+      .where(and(eq(salesInvoices.id, c.req.param("id")), eq(salesInvoices.orgId, me.orgId)))
+      .limit(1);
+    if (own?.closedAt) return c.json({ ok: false, error: "project_closed" }, 409);
     const amount = fromRiyals(v.amount);
     const upd = await db
       .update(salesInvoices)
