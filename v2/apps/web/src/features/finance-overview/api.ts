@@ -65,6 +65,8 @@ export type Overview = {
 };
 export type Report = Overview & {
   org: { name: string; reg: string; tax: string; urls: Record<string, string> };
+  /** What the report is limited to; both empty when it covers every project. */
+  filter: { clientName: string; status: string };
   generatedAt: number;
 };
 

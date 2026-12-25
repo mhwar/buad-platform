@@ -521,6 +521,22 @@ describe("المالية: organisation overview", () => {
     expect((await call("adm", "GET", "/api/finance/overview?from=2026")).status).toBe(400);
     const report = (await call("adm", "GET", "/api/finance/report")).body;
     expect(report.org.name).toBe("بُعد");
+    expect(report.filter).toEqual({ clientName: "", status: "" });
+    expect(report.projects).toHaveLength(2);
+
+    // The report keeps the client and status chosen on the page, and names them.
+    const first = report.projects.find((p: J) => p.id === pid);
+    const q = `client=${first.clientId}&status=${first.status}`;
+    const only = (await call("adm", "GET", `/api/finance/report?${q}`)).body;
+    const page = (await call("adm", "GET", `/api/finance/overview?${q}`)).body;
+    expect(only.totals).toEqual(page.totals);
+    expect(only.filter).toEqual({ clientName: first.clientName, status: first.status });
+    const none = (await call("adm", "GET", "/api/finance/report?status=cancelled")).body;
+    expect(none.totals.projects).toBe(0);
+    // Another organisation's client is neither counted nor named.
+    const foreign = (await call("x", "GET", `/api/finance/report?client=${first.clientId}`)).body;
+    expect(foreign.filter.clientName).toBe("—");
+    expect(foreign.totals.projects).toBe(0);
   });
 });
 
