@@ -1,4 +1,5 @@
 import { CircleHelp } from "lucide-react";
+import type { ReactNode } from "react";
 import type { StatTone } from "../../components/StatTile";
 import { Card, cx } from "../../components/ui";
 
@@ -20,13 +21,16 @@ export function BalanceTile({
   tone,
   formula,
   note,
+  children,
 }: {
   title: string;
   value: string;
   sub?: string;
   tone?: StatTone;
-  formula: string;
+  formula?: string;
   note: string;
+  /** What the number is made of, under its definition. */
+  children?: ReactNode;
 }) {
   return (
     <Card className="p-0">
@@ -43,8 +47,9 @@ export function BalanceTile({
           <span className="mt-1 block text-xs text-brand group-open:hidden">التعريف</span>
         </summary>
         <div className="border-t px-4 py-3 text-xs">
-          <p className="font-medium">{formula}</p>
+          {formula && <p className="font-medium">{formula}</p>}
           <p className="mt-1 text-muted">{note}</p>
+          {children}
         </div>
       </details>
     </Card>

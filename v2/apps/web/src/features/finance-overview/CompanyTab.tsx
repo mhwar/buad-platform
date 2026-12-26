@@ -1,4 +1,4 @@
-import { RESERVED_LABEL, RESERVED_NOTE } from "@buad/domain";
+import { RESERVED_LABEL, RESERVED_NOTE, reservedFor } from "@buad/domain";
 import {
   COMPANY_CAT_LABELS,
   COMPANY_EXPENSE_CATS,
@@ -27,6 +27,7 @@ import {
 import { day, sar, today } from "../../lib/format";
 import { label, PROJECT_STATUS_LABELS } from "../labels";
 import type { Period } from "./api";
+import { BalanceTile } from "./BalanceTile";
 import { MonthlyBars } from "./charts";
 import {
   type CompanyEntry,
@@ -53,6 +54,10 @@ export function CompanyTab({ period }: { period: Period }) {
     );
   const d = o.data;
   const idle = d.projects.filter((p) => !p.earning);
+  const reserved = d.projects
+    .map((p) => ({ id: p.id, name: p.name, amount: reservedFor(p) }))
+    .filter((p) => p.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -74,7 +79,31 @@ export function CompanyTab({ period }: { period: Period }) {
           value={sar(d.allTime.available)}
           sub={`كل الفترات − ما وُزّع (${sar(d.allTime.distributed)})`}
         />
-        <Tile title={RESERVED_LABEL} value={sar(d.bankMinimum)} sub={RESERVED_NOTE} tone="warn" />
+        <BalanceTile
+          title={RESERVED_LABEL}
+          value={sar(d.bankMinimum)}
+          sub="للمشاريع التي لم تُقفل"
+          tone="warn"
+          note={RESERVED_NOTE}
+        >
+          {reserved.length > 0 && (
+            <ul className="mt-2 divide-y border-t">
+              {reserved.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                  <Link
+                    to="/projects/$id"
+                    params={{ id: p.id }}
+                    search={{ view: "finance" }}
+                    className="min-w-0 truncate text-brand hover:underline"
+                  >
+                    {p.name}
+                  </Link>
+                  <b className="shrink-0 tabular-nums">{sar(p.amount)}</b>
+                </li>
+              ))}
+            </ul>
+          )}
+        </BalanceTile>
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">

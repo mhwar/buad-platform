@@ -111,12 +111,13 @@ export function retainedTotals(dists: DistributionLite[]) {
 export const RESERVED_LABEL = "المحجوز للمشاريع";
 export const RESERVED_NOTE =
   "مبلغ يبقى في الحساب لإكمال المشاريع التي لم تُقفل، فلا يُسحب ولا يُوزَّع. محسوب من «المتبقي للتنفيذ»، لا من رصيد البنك.";
+/** One project's part of it, so the list under the figure adds up to it. */
+export const reservedFor = (p: Pick<ProjectProfitLite, "status" | "closed" | "remainingExec">) =>
+  p.status !== "draft" && p.status !== "cancelled" && !p.closed
+    ? r2(Math.max(0, p.remainingExec))
+    : 0;
 export const bankMinimum = (projects: ProjectProfitLite[]) =>
-  r2(
-    projects
-      .filter((p) => p.status !== "draft" && p.status !== "cancelled" && !p.closed)
-      .reduce((s, p) => s + Math.max(0, p.remainingExec), 0),
-  );
+  r2(projects.reduce((s, p) => s + reservedFor(p), 0));
 
 /**
  * Splits a distributed amount (halalas) by partner share. When the shares make exactly

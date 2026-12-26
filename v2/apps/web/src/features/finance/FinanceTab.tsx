@@ -126,7 +126,7 @@ export function FinanceStrip({
   };
   return (
     <Card className="mb-6 p-0">
-      <div className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x sm:divide-x-reverse">
+      <div className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
         {/* The contract value and its collection live in «العقد والتحصيل»; this strip is what
             the project earns and spends, so no figure appears twice on the page. */}
         <Stat

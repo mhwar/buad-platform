@@ -426,18 +426,6 @@ export function EntryDialog({
               </div>
             )}
           </div>
-          {type === "expense" && (
-            <TaxInvoiceSection
-              value={ti}
-              onChange={setTi}
-              amount={Number(f.watch("amount")) || 0}
-              rate={rate}
-            />
-          )}
-          <ReceiptFile
-            assetId={f.watch("assetId") ?? ""}
-            onChange={(id) => f.setValue("assetId", id, { shouldDirty: true })}
-          />
           {kept > 0 && (
             <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
               <span>
@@ -462,6 +450,18 @@ export function EntryDialog({
               settings={!!onSettings}
             />
           )}
+          {type === "expense" && (
+            <TaxInvoiceSection
+              value={ti}
+              onChange={setTi}
+              amount={Number(f.watch("amount")) || 0}
+              rate={rate}
+            />
+          )}
+          <ReceiptFile
+            assetId={f.watch("assetId") ?? ""}
+            onChange={(id) => f.setValue("assetId", id, { shouldDirty: true })}
+          />
           <Field label="ملاحظة">
             <Textarea rows={2} {...f.register("note")} />
           </Field>
@@ -540,9 +540,7 @@ function Overrun({
       <p role="status" className="font-semibold">
         هذا المصروف يتجاوز «{BALANCE_DEFS.exec.label}» بمبلغ {sar(over)}
       </p>
-      <p className="mt-1 text-xs text-muted">
-        {BALANCE_DEFS.exec.label} الآن {sar(left)}. كيف تغطّون الفرق؟
-      </p>
+      <p className="mt-1 text-xs text-muted">كيف تغطّون الفرق؟ (المتبقي الآن {sar(left)})</p>
       <div className="mt-2 space-y-2">
         {ways.map((w) => (
           <label key={w.id} className="flex cursor-pointer items-start gap-2">
