@@ -2,6 +2,7 @@ import { BALANCE_DEFS, FIN_CLOSE_LABEL, finCloseLabel } from "@buad/domain";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { RowCard } from "../../components/RowCard";
 import { Badge, Card, Segmented } from "../../components/ui";
 import { exportTable } from "../../lib/export";
 import { day, money } from "../../lib/format";
@@ -36,6 +37,8 @@ export function PortfolioReport() {
     const w = workShare(p);
     return w ? w.done / w.total : null;
   };
+  const nextDue = (p: ProjectListItem) =>
+    p.nextDueDate ? `${money(p.nextDueAmount ?? 0)} · ${day(p.nextDueDate)}` : "—";
   const excel = () =>
     exportTable(
       "محفظة المشاريع",
@@ -83,7 +86,7 @@ export function PortfolioReport() {
   return (
     <ReportFrame
       title="محفظة المشاريع"
-      subtitle={`${items.length} مشروع · مرتبة بالأقرب انتهاءً`}
+      subtitle={`${scope === "running" ? "المشاريع الجارية" : "كل المشاريع"} · ${items.length} مشروع · مرتبة بالأقرب انتهاءً`}
       onExcel={items.length ? excel : undefined}
       controls={
         <Segmented<Scope>
@@ -102,7 +105,8 @@ export function PortfolioReport() {
         {money_ ? (
           <Figure
             label="المحصّل"
-            value={`${money(received)} · ${contract ? pct(received / contract) : "—"}`}
+            value={money(received)}
+            hint={contract ? pct(received / contract) : "—"}
             tone="good"
           />
         ) : (
@@ -115,7 +119,58 @@ export function PortfolioReport() {
           tone={dueLate ? "bad" : undefined}
         />
       </ul>
-      <Card className="overflow-x-auto p-0">
+      {/* On a phone the table hides the money past the edge: a card a project. Paper keeps the table. */}
+      <ul className="grid grid-cols-1 gap-3 md:hidden print:hidden">
+        {items.map((p) => {
+          const w = work(p);
+          return (
+            <RowCard
+              key={p.id}
+              tone={p.late ? "bad" : undefined}
+              title={
+                <Link to="/projects/$id" params={{ id: p.id }} className="hover:text-brand">
+                  {p.name}
+                </Link>
+              }
+              note={
+                <>
+                  {p.clientName} · <bdi>{p.number}</bdi>
+                </>
+              }
+              badge={
+                <Badge tone={STATUS_TONE[p.status]}>{label(PROJECT_STATUS_LABELS, p.status)}</Badge>
+              }
+              facts={[
+                [
+                  "الانتهاء",
+                  `${p.endDate ? day(p.endDate) : "—"}${p.late ? " · متأخر" : ""}`,
+                  p.late,
+                ],
+                ["التنفيذ", w === null ? "—" : pct(w)],
+                [FIN_CLOSE_LABEL, finCloseLabel(!!p.closedAt)],
+                ["قيمة العقد", `${money(p.contractTotal)}${p.estimated ? " تقديري" : ""}`],
+                ...(money_
+                  ? ([
+                      ["المحصّل", money(p.received ?? 0)],
+                      ["الدفعة القادمة", nextDue(p)],
+                    ] as [string, string][])
+                  : []),
+              ]}
+            />
+          );
+        })}
+        {items.length > 0 && (
+          <RowCard
+            tone="total"
+            title="الإجمالي"
+            facts={[
+              ["قيمة العقد", money(contract)],
+              ...(money_ ? ([["المحصّل", money(received)]] as [string, string][]) : []),
+            ]}
+          />
+        )}
+      </ul>
+      <Card className="hidden overflow-x-auto p-0 md:block print:block">
         <table className="w-full min-w-[56rem] text-sm">
           <thead className="border-b bg-canvas/60 text-xs text-muted">
             <tr>
@@ -178,11 +233,7 @@ export function PortfolioReport() {
                   {money_ && (
                     <>
                       <td className="p-3 tabular-nums">{money(p.received ?? 0)}</td>
-                      <td className="p-3 whitespace-nowrap">
-                        {p.nextDueDate
-                          ? `${money(p.nextDueAmount ?? 0)} · ${day(p.nextDueDate)}`
-                          : "—"}
-                      </td>
+                      <td className="p-3 whitespace-nowrap">{nextDue(p)}</td>
                     </>
                   )}
                 </tr>

@@ -120,6 +120,7 @@ export const PROJECTS: OverviewProject[] = [
 export function report(o: Partial<Report> = {}): Report {
   return {
     org: { name: "جهة تجريبية", reg: "", tax: "", urls: {} },
+    filter: { clientName: "", status: "" },
     generatedAt: 0,
     period: { from: "2026-01-01", to: "2026-12-31" },
     totals: {

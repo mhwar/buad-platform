@@ -1,6 +1,3 @@
-import { formatSar, type Halalas } from "@buad/domain";
-
-export const money = (h: number) => formatSar(h as Halalas);
 /** Riyal amounts from calculations (finCalc works in riyals). */
 const sarFmt = new Intl.NumberFormat("ar-SA-u-nu-latn", {
   style: "currency",
@@ -17,6 +14,8 @@ export const sar = (riyals: number) => {
   const v = Number.isFinite(riyals) ? riyals : 0;
   return Math.round(v * 100) % 100 === 0 ? sarWholeFmt.format(v) : sarFmt.format(v);
 };
+/** Halalas → the same text as `sar`: every amount on screen is written one way. */
+export const money = (halalas: number) => sar(halalas / 100);
 export const pct = (v: number) => `${(Number.isFinite(v) ? v : 0).toFixed(1)}%`;
 
 const dateFmt = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", {

@@ -33,7 +33,7 @@ export function StatTile({
       <p
         className={cx(
           "mt-0.5 font-bold tabular-nums",
-          as === "card" ? "text-xl" : "text-lg",
+          as === "card" ? "text-xl" : "text-lg max-sm:text-base",
           tone && TONE[tone],
         )}
       >

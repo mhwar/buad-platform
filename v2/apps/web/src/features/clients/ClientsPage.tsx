@@ -307,7 +307,7 @@ function ClientCard({ c, manager }: { c: ClientListItem; manager: boolean }) {
           )}
         </p>
       )}
-      <dl className="mt-auto grid grid-cols-3 gap-2 border-t pt-3 text-center">
+      <dl className="mt-auto grid grid-cols-[auto_auto_auto] justify-between gap-2 border-t pt-3 text-center">
         <Stat label="المشاريع" value={String(c.projectCount)} />
         <Stat label="قيمة العقود" value={c.projectValue > 0 ? moneyShort(c.projectValue) : "—"} />
         {c.owed !== null && c.owed !== undefined ? (
@@ -350,7 +350,7 @@ function Stat({ label: l, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{l}</dt>
-      <dd className="truncate text-sm font-semibold">{value}</dd>
+      <dd className="text-sm font-semibold">{value}</dd>
     </div>
   );
 }

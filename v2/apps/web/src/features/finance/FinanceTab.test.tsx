@@ -241,4 +241,19 @@ describe("FinanceStrip for projects brought from the current platform", () => {
     expect(await screen.findByText(/سُجّل 1 بند من الاتفاقية/)).toBeInTheDocument();
     expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
   });
+
+  it("an overrun execution budget is shown as a loss, not in green", async () => {
+    const f = fixture();
+    stubApi({
+      "GET /api/projects/p1/finance": () => ({
+        ...f,
+        summary: { ...f.summary, remainingExec: -1500 },
+      }),
+    });
+    await renderWithApp(<ContractSummary projectId="p1" canEdit={false} onSettings={() => {}} />);
+    const row = (await screen.findByText("المتبقي للتنفيذ")).closest("li") as HTMLElement;
+    const figure = within(row).getByText(/1,500/);
+    expect(figure).toHaveClass("text-danger-ink");
+    expect(figure).not.toHaveClass("text-success-ink");
+  });
 });

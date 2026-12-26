@@ -5,7 +5,10 @@ import { StatTile } from "../../components/StatTile";
 import { Button } from "../../components/ui";
 import { printPage } from "../../lib/export";
 
-/** The frame of a report page: the way back to «التقارير», its title and period, and its exports. */
+/**
+ * The frame of a report page: the way back to «التقارير», its title and period, and its exports.
+ * It is what prints (`print-root`), as a wide sheet with margins (`print-report`).
+ */
 export function ReportFrame({
   title,
   subtitle,
@@ -20,7 +23,7 @@ export function ReportFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="space-y-4">
+    <div className="print-root print-report space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <nav
@@ -55,6 +58,6 @@ export function ReportFrame({
 }
 
 /** A number on a report: what it is, and the figure. */
-export function Figure(r: { label: string; value: string; tone?: "bad" | "good" }) {
+export function Figure(r: { label: string; value: string; hint?: string; tone?: "bad" | "good" }) {
   return <StatTile {...r} as="cell" />;
 }

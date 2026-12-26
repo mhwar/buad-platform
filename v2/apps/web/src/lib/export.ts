@@ -29,9 +29,17 @@ export function logExport(what: string, format: ExportFormat) {
   }
 }
 
-/** Prints the page, and says so in the audit log. */
+/** Prints the page, and says so in the audit log. Paper is white, so dark mode is set aside. */
 export function printPage(what = document.title) {
   logExport(what, "print");
+  const root = document.documentElement;
+  if (root.dataset.theme === "dark") {
+    root.dataset.theme = "light";
+    const restore = () => {
+      root.dataset.theme = "dark";
+    };
+    window.addEventListener("afterprint", restore, { once: true });
+  }
   window.print();
 }
 

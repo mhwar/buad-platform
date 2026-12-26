@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useState } from "react";
+import { RowCard } from "../../components/RowCard";
 import { Card, Segmented } from "../../components/ui";
 import { exportTable } from "../../lib/export";
 import { ok } from "../../lib/format";
@@ -96,7 +97,7 @@ export function ExecutionReport() {
       }
     >
       {d && (
-        <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-slate-200 sm:grid-cols-5 dark:bg-slate-800">
+        <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-slate-200 sm:grid-cols-5 dark:bg-slate-800 max-sm:[&>:last-child]:col-span-2">
           <Figure label="مهام مفتوحة" value={String(d.totals.open)} />
           <Figure
             label="متأخرة"
@@ -108,7 +109,28 @@ export function ExecutionReport() {
           <Figure label="الساعات المسجلة" value={hours(d.totals.minutes)} />
         </ul>
       )}
-      <Card className="overflow-x-auto p-0">
+      {/* On a phone, a card a line: every column in view. Paper keeps the table. */}
+      <ul className="grid grid-cols-1 gap-3 md:hidden print:hidden">
+        {rows.map((l) => (
+          <RowCard
+            key={l.key || "none"}
+            title={l.name}
+            facts={[
+              ["مفتوحة", l.open],
+              ["متأخرة", l.late, l.late > 0],
+              ["أُنجزت", l.done],
+              ["في موعدها", rate(l)],
+              ["الساعات", hours(l.minutes)],
+            ]}
+          />
+        ))}
+        {d && rows.length === 0 && (
+          <li className="rounded-card border border-line bg-surface p-6 text-center text-sm text-muted">
+            لا مهام بعد.
+          </li>
+        )}
+      </ul>
+      <Card className="hidden overflow-x-auto p-0 md:block print:block">
         <table className="w-full min-w-[40rem] text-sm">
           <thead className="border-b bg-canvas/60 text-xs text-muted">
             <tr>

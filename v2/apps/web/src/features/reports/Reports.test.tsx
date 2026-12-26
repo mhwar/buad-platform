@@ -125,10 +125,23 @@ describe("portfolio report", () => {
       }),
     });
     await open("/reports/portfolio", "/reports/portfolio", PortfolioReport);
-    expect(await screen.findByText("2 مشروع · مرتبة بالأقرب انتهاءً")).toBeInTheDocument();
-    expect(screen.getByText(/· 17%/)).toBeInTheDocument(); // 25,000 of 150,000 collected
-    expect(screen.getByText("50%")).toBeInTheDocument(); // stages 2/4
+    expect(
+      await screen.findByText("المشاريع الجارية · 2 مشروع · مرتبة بالأقرب انتهاءً"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("17%")).toBeInTheDocument(); // 25,000 of 150,000 collected
+    expect(within(screen.getByRole("table")).getByText("50%")).toBeInTheDocument(); // stages 2/4
     expect(screen.getAllByText(/متأخر/).length).toBeGreaterThan(0);
+    // The print sheet hides everything outside `print-root`: the table must be inside it.
+    expect(screen.getByRole("table").closest(".print-root")).not.toBeNull();
+    // The phone's cards say what the table's rows say, and close with the same totals.
+    const cards = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.closest("ul")?.className.includes("md:hidden"));
+    expect(cards).toHaveLength(3);
+    expect(cards[0]).toHaveTextContent(/قيمة العقد\u200f?100,000\s.*المحصّل\u200f?25,000\s/);
+    expect(cards[2]).toHaveTextContent(
+      /^الإجماليقيمة العقد\u200f?150,000\s.*المحصّل\u200f?25,000\s/,
+    );
   });
 
   it("shows the financial close apart from the execution status, on screen and in Excel", async () => {
@@ -158,10 +171,11 @@ describe("portfolio report", () => {
       }),
     });
     await open("/reports/portfolio", "/reports/portfolio", PortfolioReport);
-    await screen.findByText("2 مشروع · مرتبة بالأقرب انتهاءً");
+    await screen.findByText("المشاريع الجارية · 2 مشروع · مرتبة بالأقرب انتهاءً");
     // Under the status, not a column of its own: the table still fits a laptop screen.
     expect(screen.queryByRole("columnheader", { name: FIN_CLOSE_LABEL })).toBeNull();
-    const row = (name: string) => within(screen.getByText(name).closest("tr") as HTMLElement);
+    const row = (name: string) =>
+      within(within(screen.getByRole("table")).getByText(name).closest("tr") as HTMLElement);
     expect(row("أ").getByText("مقفل مالياً")).toBeInTheDocument();
     expect(row("ب").getByText("غير مقفل")).toBeInTheDocument();
 
@@ -212,10 +226,11 @@ describe("execution report", () => {
       "/reports/execution",
       ExecutionReport,
     );
-    expect(await screen.findByText("نورة")).toBeInTheDocument();
+    const table = within(await screen.findByRole("table"));
+    expect(await table.findByText("نورة")).toBeInTheDocument();
     expect(screen.getAllByText("75%").length).toBeGreaterThan(0);
     expect(screen.getAllByText("2.5 س").length).toBeGreaterThan(0);
     await userEvent.click(screen.getByRole("tab", { name: "حسب المشاريع" }));
-    await waitFor(() => expect(screen.getByText("ملتقى")).toBeInTheDocument());
+    await waitFor(() => expect(table.getByText("ملتقى")).toBeInTheDocument());
   });
 });
