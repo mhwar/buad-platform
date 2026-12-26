@@ -1,10 +1,11 @@
 import {
   BALANCE_DEFS,
-  BALANCE_KEYS,
   BUDGET_DIFF_LABEL,
   BUDGET_DIFF_NOTE,
   execLabel,
+  HEADLINE_BALANCES,
   owedByClient,
+  UNCLASSIFIED_REVIEW,
 } from "@buad/domain";
 import { ENTRY_STATUS_LABELS } from "@buad/schema/finance";
 import { useQuery } from "@tanstack/react-query";
@@ -182,14 +183,16 @@ export function summaryRows(
       ? [
           ["إجمالي الأتعاب والاستقطاعات", sar(s.obligations)],
           ["المتاح للتنفيذ", sar(s.available)],
-          ["المصاريف التشغيلية المسجّلة", sar(s.opExpenses)],
+          ["المصروفات المسجّلة على التنفيذ", sar(s.opExpenses)],
+          ...(s.otherProfit > 0 ? [["مسجّل أرباحاً غير الأتعاب", sar(s.otherProfit)]] : []),
           [execLabel(settled, s.remainingExec), sar(s.remainingExec)],
           ["صافي الربح", `${sar(s.profit)} (هامش ${pct(margin)})`],
         ]
       : []),
-    ["إجمالي المصروف من العقد", sar(s.totalDeductions)],
+    ["إجمالي المسجّل على العقد", sar(s.totalDeductions)],
     ...(s.pendingExpenses > 0 ? [["منها معلّق غير مدفوع", sar(s.pendingExpenses)]] : []),
-    [BALANCE_DEFS.unclassified.label, sar(s.remainingFromGross)],
+    // A bookkeeping check of ours: never on the client's copy.
+    ...(detailed ? [[UNCLASSIFIED_REVIEW, sar(s.remainingFromGross)]] : []),
   ];
 }
 
@@ -322,7 +325,7 @@ function reportBlocks(f: Finance, p: ProjectDetail, orgName: string, mode: Repor
       key: "note",
       node: (
         <p className="st-note">
-          {(detailed ? BALANCE_KEYS : (["owed"] as const))
+          {(detailed ? HEADLINE_BALANCES : (["owed"] as const))
             .map((k) => `${BALANCE_DEFS[k].label} = ${BALANCE_DEFS[k].formula}.`)
             .join(" ")}{" "}
           {detailed && execSettled(p) && `${BUDGET_DIFF_LABEL}: ${BUDGET_DIFF_NOTE} `}
@@ -348,15 +351,16 @@ export function reportSheetRows(f: Finance, p: ProjectDetail, mode: ReportMode) 
     [],
     ["قيمة العقد الكاملة", s.grossTotal],
     ["الضريبة", s.vatAmt],
-    ["إجمالي المصروف", s.totalDeductions],
-    [BALANCE_DEFS.unclassified.label, s.remainingFromGross],
+    ["إجمالي المسجّل على العقد", s.totalDeductions],
+    ...(detailed ? [[UNCLASSIFIED_REVIEW, s.remainingFromGross]] : []),
     ...(detailed ? [["صافي الربح", s.profit]] : []),
     [RECEIVED_LABEL, f.received],
     [BALANCE_DEFS.owed.label, owedNow(f, p.project.status)],
     ...(detailed
       ? [
           ["المتاح للتنفيذ", s.available],
-          ["المصاريف التشغيلية المسجّلة", s.opExpenses],
+          ["المصروفات المسجّلة على التنفيذ", s.opExpenses],
+          ...(s.otherProfit > 0 ? [["مسجّل أرباحاً غير الأتعاب", s.otherProfit]] : []),
           [execLabel(execSettled(p), s.remainingExec), s.remainingExec],
         ]
       : []),

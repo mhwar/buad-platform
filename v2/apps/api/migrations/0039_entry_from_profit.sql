@@ -1,0 +1,1 @@
+ALTER TABLE `finance_entries` ADD `from_profit_halalas` integer DEFAULT 0 NOT NULL;

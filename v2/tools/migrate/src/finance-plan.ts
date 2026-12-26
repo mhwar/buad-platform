@@ -1,4 +1,4 @@
-import { type FinInput, finCalc, fromRiyals, type StoredFinance, summarize } from "@buad/domain";
+import { type FinInput, finCalc, fromRiyals, type StoredFinance, toFinInput } from "@buad/domain";
 
 /**
  * v1 project finance (localStorage `buad2_fin_<pid>` / workspace.fin[pid]) → v2 rows.
@@ -159,7 +159,8 @@ export function financeParity(projectId: string, raw: Loose, rows: FinanceRows):
     ),
   };
   const v1 = finCalc(live as unknown as FinInput) as Record<string, unknown>;
-  const v2 = summarize(rows as unknown as StoredFinance) as Record<string, unknown>;
+  // The import is checked on v1's own formula: the execution balance has its own rule since.
+  const v2 = finCalc(toFinInput(rows as unknown as StoredFinance)) as Record<string, unknown>;
   // Amounts are stored in whole halalas: each one may move by at most half a halala.
   const tolerance = 0.005 * (rows.entries.length + rows.budget.length + 2) + 1e-9;
   const diffs: ParityField[] = [];

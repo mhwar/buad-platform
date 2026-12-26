@@ -162,10 +162,12 @@ struct FinanceEntry: Decodable, Identifiable {
     /// «يتضمن هامش ربح»: the company's profit inside an expense, a percentage or a fixed amount.
     let profitMargin: Double
     let profitMarginType: String
+    /// The part of an expense taken out of the profit instead of «المتبقي للتنفيذ» (halalas; 0 from an older server).
+    let fromProfit: Int
 
     private enum K: String, CodingKey {
         case id, date, description, cat, type, amount, status, note, supplierName
-        case cfKind, taxInvoice, vatAmount, supplierVatNo, invoiceNo, invoiceDate, source, assetId, profitMargin, profitMarginType
+        case cfKind, taxInvoice, vatAmount, supplierVatNo, invoiceNo, invoiceDate, source, assetId, profitMargin, profitMarginType, fromProfit
     }
 
     init(from decoder: Decoder) throws {
@@ -189,6 +191,7 @@ struct FinanceEntry: Decodable, Identifiable {
         assetId = c.string(.assetId)
         profitMargin = c.double(.profitMargin)
         profitMarginType = c.string(.profitMarginType).isEmpty ? "pct" : c.string(.profitMarginType)
+        fromProfit = c.optionalInt(.fromProfit) ?? 0
     }
 }
 
@@ -225,6 +228,9 @@ struct ProjectFinance: Decodable {
         let cfAmt: Int
         let available: Int
         let opExpenses: Int
+        /// Registered as profit apart from the agreed fees, and expenses borne out of the profit.
+        let otherProfit: Int
+        let fromProfit: Int
         let remainingExec: Int
         let totalIncome: Int
         let totalExpenses: Int
@@ -256,7 +262,7 @@ struct ProjectFinance: Decodable {
     private enum K: String, CodingKey { case summary, received, profitHidden, ctrl, entries, receipts, categories, budget }
     private enum S: String, CodingKey {
         case grossTotal, totalDeductions, pendingExpenses, profit, remaining, remainingFromGross, execAmt, mkt, cb, cfAmt
-        case available, opExpenses, remainingExec, totalIncome, totalExpenses
+        case available, opExpenses, otherProfit, fromProfit, remainingExec, totalIncome, totalExpenses
     }
     private enum Ctrl: String, CodingKey {
         case contractNo, contractDate, contractValue, cvLocked, vatIncluded, vatPct, mktInternal, version
@@ -297,6 +303,8 @@ struct ProjectFinance: Decodable {
             cfAmt: s.halalasFromRiyals(.cfAmt),
             available: s.halalasFromRiyals(.available),
             opExpenses: s.halalasFromRiyals(.opExpenses),
+            otherProfit: s.halalasFromRiyals(.otherProfit),
+            fromProfit: s.halalasFromRiyals(.fromProfit),
             remainingExec: s.halalasFromRiyals(.remainingExec),
             totalIncome: s.halalasFromRiyals(.totalIncome),
             totalExpenses: s.halalasFromRiyals(.totalExpenses)

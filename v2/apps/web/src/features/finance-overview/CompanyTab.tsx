@@ -1,3 +1,4 @@
+import { RESERVED_LABEL, RESERVED_NOTE } from "@buad/domain";
 import {
   COMPANY_CAT_LABELS,
   COMPANY_EXPENSE_CATS,
@@ -73,12 +74,7 @@ export function CompanyTab({ period }: { period: Period }) {
           value={sar(d.allTime.available)}
           sub={`كل الفترات − ما وُزّع (${sar(d.allTime.distributed)})`}
         />
-        <Tile
-          title="الحد الأدنى في البنك"
-          value={sar(d.bankMinimum)}
-          sub="ما تحتاجه المشاريع الجارية للتنفيذ"
-          tone="warn"
-        />
+        <Tile title={RESERVED_LABEL} value={sar(d.bankMinimum)} sub={RESERVED_NOTE} tone="warn" />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">

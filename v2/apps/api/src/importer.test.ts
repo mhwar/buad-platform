@@ -216,8 +216,11 @@ describe("import v1 finance", () => {
     });
     expect(f.categories).toEqual([expect.objectContaining({ id: "cc_trip", label: "سفر" })]);
     const { finCalc } = await import("@buad/domain");
-    // Same v1 numbers; v2 also reports what is still pending, apart.
-    expect(f.summary).toMatchObject(JSON.parse(JSON.stringify(finCalc(fin1 as never))));
+    // Same v1 numbers, except the execution balance: here every expense lowers it.
+    const { opExpenses, remainingExec, ...v1 } = finCalc(fin1 as never);
+    expect(f.summary).toMatchObject(JSON.parse(JSON.stringify(v1)));
+    expect(f.summary.remainingExec).toBeLessThanOrEqual(remainingExec);
+    expect(f.summary.opExpenses).toBeGreaterThanOrEqual(opExpenses);
   });
 
   it("re-import replaces imported finance, but never overwrites finance edited in v2", async () => {

@@ -1,10 +1,11 @@
 /* ─────────────────────────────────────────────────────────────────────────────
- * The three balances of a project. Each answers a different question, and they are never
- * added together:
+ * The balances of a project. Each answers a different question, and they are never added
+ * together. The first two are the ones people work with; the third is for review only and is
+ * never shown beside them as a headline figure:
  *
  *   owed          «المتبقي على العميل»     contract (with VAT) − approved receipts
- *   exec          «المتبقي للتنفيذ»        execution budget − operating expenses registered
- *   unclassified  «غير المصنّف من العقد»   contract (with VAT) − every registered entry
+ *   exec          «المتبقي للتنفيذ»        execution budget − every expense registered
+ *   unclassified  «لم يُسجَّل له قيد بعد»   contract (with VAT) − every registered entry
  *
  * This file is the one place for their names, their definitions and the rules around them, so
  * a screen, a PDF, an Excel sheet and the API cannot each call the same number something else.
@@ -16,6 +17,9 @@
 export type BalanceKey = "owed" | "exec" | "unclassified";
 
 export const BALANCE_KEYS: readonly BalanceKey[] = ["owed", "exec", "unclassified"];
+
+/** The two people decide with: what is left to receive, and what is left to spend. */
+export const HEADLINE_BALANCES = ["owed", "exec"] as const;
 
 export const BALANCE_DEFS: Record<
   BalanceKey,
@@ -30,17 +34,19 @@ export const BALANCE_DEFS: Record<
   exec: {
     label: "المتبقي للتنفيذ",
     plural: "المتبقي للتنفيذ (المشاريع المفتوحة)",
-    formula:
-      "المتاح للتنفيذ (قيمة العقد − الأتعاب والاستقطاعات المتفق عليها) − المصاريف التشغيلية المسجّلة",
-    note: "رصيد ميزانية التنفيذ. المصروف التشغيلي المعلّق (غير المدفوع) مطروح منه. بعد الإقفال المالي يصبح «فرق ميزانية» ولا يُعدّ احتياجاً قادماً.",
+    formula: "المتاح للتنفيذ (قيمة العقد − الأتعاب والاستقطاعات المتفق عليها) − كل مصروف مسجّل",
+    note: "ما بقي لنصرفه على المشروع. ينقص مع كل مصروف يُسجَّل، ولو لم يُدفع بعد. وبند الاتفاقية، مثل الأتعاب والتسويق، يُخصم مرة واحدة.",
   },
   unclassified: {
-    label: "غير المصنّف من العقد",
-    plural: "غير المصنّف من العقود",
+    label: "لم يُسجَّل له قيد بعد",
+    plural: "لم يُسجَّل له قيد بعد",
     formula: "قيمة العقد شامل الضريبة − كل القيود المسجّلة (مصروفات وأتعاب ودخل)",
-    note: "مبلغ من العقد لم يُسجَّل بعد تحت أي بند. ليس رصيد تحصيل، ولا ميزانية تنفيذ، ولا ربحاً.",
+    note: "للمراجعة فقط: جزء من العقد بلا أي قيد. ليس رصيد تحصيل، ولا ميزانية تنفيذ، ولا ربحاً.",
   },
 };
+
+/** On paper and in Excel the third figure says it is for review, beside the two balances. */
+export const UNCLASSIFIED_REVIEW = `للمراجعة: ${BALANCE_DEFS.unclassified.label}`;
 
 /** What is left of a closed (or cancelled) project's execution budget: a difference, not a need. */
 export const BUDGET_DIFF_LABEL = "فرق الميزانية";
@@ -102,7 +108,7 @@ export function projectBalances(i: BalancesInput) {
     execOpen: settled ? 0 : exec,
     budgetDiff: settled ? exec : 0,
     unclassified: r2(i.summary.remainingFromGross),
-    /** Registered but not paid yet, whatever the category (its operating part is inside `exec`). */
+    /** Registered but not paid yet, whatever the category (already taken out of `exec`). */
     pendingExpenses: r2(i.summary.pendingExpenses ?? 0),
   };
 }

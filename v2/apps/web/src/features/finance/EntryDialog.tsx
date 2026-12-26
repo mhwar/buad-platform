@@ -1,3 +1,4 @@
+import { BALANCE_DEFS, execOverrun } from "@buad/domain";
 import { CATEGORY_LABELS, entryInput, VAT_EXTRACT_PCT } from "@buad/schema/finance";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,6 +54,7 @@ export function EntryDialog({
   startTab = "new",
   projectName,
   preset,
+  onSettings,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -64,6 +66,8 @@ export function EntryDialog({
   projectName?: string;
   /** Prefills a new entry (e.g. classifying a project's unclassified amount as an expense). */
   preset?: Partial<Form>;
+  /** Opens the project's contract settings; without it that way out of an overrun is not offered. */
+  onSettings?: () => void;
 }) {
   const qc = useQueryClient();
   const api = financeApi(projectId);
@@ -82,6 +86,7 @@ export function EntryDialog({
         note: existing.note,
         cfKind: existing.cfKind ?? "",
         assetId: existing.assetId ?? "",
+        fromProfit: (existing.fromProfit ?? 0) / 100,
       }
     : {
         date: today(),
@@ -95,6 +100,7 @@ export function EntryDialog({
         note: "",
         cfKind: "",
         assetId: "",
+        fromProfit: 0,
         ...preset,
       };
   const f = useForm<Form>({ resolver: zodResolver(entryInput), values: defaults });
@@ -115,6 +121,26 @@ export function EntryDialog({
   const rate = useQuery(vatSettingsQuery).data?.rate ?? 15;
   const type = f.watch("type");
   const e = f.formState.errors;
+
+  // Above «المتبقي للتنفيذ»: a warning with ways out, never a stop.
+  const [way, setWay] = useState<OverrunWay>("note");
+  const cat = f.watch("cat") ?? "other";
+  const kept = Number(f.watch("fromProfit")) || 0;
+  // The agreed fee and marketing arrive as zero for someone who may not see profit.
+  const over =
+    type === "expense" && !(fin.profitHidden && (cat === "exec" || cat === "mkt"))
+      ? execOverrun(
+          fin,
+          {
+            type,
+            cat,
+            amount: Math.round((Number(f.watch("amount")) || 0) * 100),
+            status: f.watch("status"),
+            fromProfit: Math.round(kept * 100),
+          },
+          existing?.id,
+        )
+      : 0;
 
   const close = (v: boolean) => {
     if (!v) {
@@ -140,11 +166,20 @@ export function EntryDialog({
         : existing?.taxInvoice
           ? null // removed
           : undefined;
-    const body = { ...v, profitMargin: hasProfit ? v.profitMargin : 0, taxInvoice };
+    const body = {
+      ...v,
+      profitMargin: hasProfit ? v.profitMargin : 0,
+      taxInvoice,
+      // The part above what is left, borne by the company: the rest stays on execution.
+      fromProfit: over && way === "profit" ? Math.min(kept + over, Number(v.amount)) : kept,
+      // Saved above the budget without a word: the entry says so itself.
+      note: over && way === "note" && !v.note?.trim() ? overrunNote(over) : v.note,
+    };
     try {
       apply(existing ? await api.updateEntry(existing.id, body) : await api.addEntry(body));
       toast(existing ? "حُفظ القيد" : "أُضيف القيد");
       close(false);
+      if (over && way === "settings") onSettings?.();
     } catch {
       setError("تعذّر الحفظ، حاولوا مرة أخرى");
     }
@@ -403,6 +438,30 @@ export function EntryDialog({
             assetId={f.watch("assetId") ?? ""}
             onChange={(id) => f.setValue("assetId", id, { shouldDirty: true })}
           />
+          {kept > 0 && (
+            <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+              <span>
+                منه <b>{sar(kept)}</b> مخصوم من الربح
+              </span>
+              <Button
+                variant="ghost"
+                onClick={() => f.setValue("fromProfit", 0, { shouldDirty: true })}
+              >
+                إلغاء الخصم من الربح
+              </Button>
+            </p>
+          )}
+          {over > 0 && (
+            <Overrun
+              over={over}
+              left={fin.summary.remainingExec}
+              way={way}
+              setWay={setWay}
+              // The amount is only offered to someone who sees the profit it comes out of.
+              profit={fin.profitHidden ? null : fin.summary.profit}
+              settings={!!onSettings}
+            />
+          )}
           <Field label="ملاحظة">
             <Textarea rows={2} {...f.register("note")} />
           </Field>
@@ -425,6 +484,83 @@ export function EntryDialog({
         </form>
       )}
     </Dialog>
+  );
+}
+
+type OverrunWay = "note" | "profit" | "settings";
+const overrunNote = (over: number) => `تجاوز «${BALANCE_DEFS.exec.label}» بمبلغ ${sar(over)}`;
+
+/**
+ * This expense goes above «المتبقي للتنفيذ». Nothing is stopped or deducted by itself: the
+ * person says how the difference is covered, or saves it with a note and settles it later.
+ */
+function Overrun({
+  over,
+  left,
+  way,
+  setWay,
+  profit,
+  settings,
+}: {
+  over: number;
+  left: number;
+  way: OverrunWay;
+  setWay: (w: OverrunWay) => void;
+  /** null = this person may not see the profit. */
+  profit: number | null;
+  settings: boolean;
+}) {
+  const ways: { id: OverrunWay; label: string; hint: string }[] = [
+    { id: "note", label: "حفظ مع ملاحظة", hint: "يبقى التجاوز ظاهراً حتى تتم تسويته" },
+    ...(profit !== null && profit > 0
+      ? [
+          {
+            id: "profit" as const,
+            label: `خصم ${sar(over)} من ربح المشروع`,
+            hint:
+              over > profit
+                ? `أكبر من الربح الحالي ${sar(profit)}، فيصبح المشروع خاسراً`
+                : `يصبح الربح ${sar(profit - over)} بدل ${sar(profit)}`,
+          },
+        ]
+      : []),
+    ...(settings
+      ? [
+          {
+            id: "settings" as const,
+            label: "حفظ ثم تعديل إعدادات المشروع",
+            hint: "لتغيير قيمة الربح، أو رفع قيمة العقد إذا وافق العميل",
+          },
+        ]
+      : []),
+  ];
+  return (
+    <fieldset className="rounded-xl border border-warning-line bg-warning-soft p-3 text-sm">
+      <legend className="sr-only">تجاوز {BALANCE_DEFS.exec.label}</legend>
+      <p role="status" className="font-semibold">
+        هذا المصروف يتجاوز «{BALANCE_DEFS.exec.label}» بمبلغ {sar(over)}
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        {BALANCE_DEFS.exec.label} الآن {sar(left)}. كيف تغطّون الفرق؟
+      </p>
+      <div className="mt-2 space-y-2">
+        {ways.map((w) => (
+          <label key={w.id} className="flex cursor-pointer items-start gap-2">
+            <input
+              type="radio"
+              name="overrun"
+              checked={way === w.id}
+              onChange={() => setWay(w.id)}
+              className="mt-1 size-4 accent-[var(--color-brand)]"
+            />
+            <span>
+              {w.label}
+              <span className="block text-xs text-muted">{w.hint}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

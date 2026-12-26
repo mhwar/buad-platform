@@ -555,6 +555,7 @@ export function ProjectPage() {
         fromV1={p.createdBy.startsWith("v1-import") && !q.data.financeImported}
         onSettings={() => setSettings(true)}
         onRegister={() => setAdding("agreement")}
+        execSettled={closed || p.status === "cancelled"}
       />
 
       {/* ── Work area + context column ───────────────────────── */}
@@ -573,6 +574,7 @@ export function ProjectPage() {
               canEdit={editMoney}
               adding={adding}
               setAdding={setAdding}
+              onSettings={() => setSettings(true)}
             />
           ) : view === "documents" ? (
             <>

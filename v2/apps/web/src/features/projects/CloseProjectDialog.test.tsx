@@ -44,7 +44,9 @@ describe("CloseProjectDialog", () => {
     await open();
     const exec = within(await screen.findByRole("region", { name: "ميزانية التنفيذ" }));
     expect(exec.getByText("المتاح للتنفيذ").closest("li")).toHaveTextContent(/103,500/);
-    expect(exec.getByText("المصاريف التشغيلية المسجّلة").closest("li")).toHaveTextContent(/104,500/);
+    expect(exec.getByText("المصروفات المسجّلة على التنفيذ").closest("li")).toHaveTextContent(
+      /104,500/,
+    );
     // overspent: the balance is negative and stays so; it is information, the close is not blocked
     expect(exec.getByText(BALANCE_DEFS.exec.label).closest("li")).toHaveTextContent(/1,000/);
     expect(exec.getByText(new RegExp(`«${BUDGET_DIFF_LABEL}»`))).toHaveTextContent(

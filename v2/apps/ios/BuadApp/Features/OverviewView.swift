@@ -186,8 +186,9 @@ struct OverviewView: View {
                      delta: p.map { delta(t.received, $0.received, label) })
                 tile("المصروفات", Fmt.sar(t.spent), delta: p.map { delta(t.spent, $0.spent, label, lowerIsBetter: true) })
             }
-            // The three balances, each on its own (never added together). The first two come with the
-            // newer server only, and always as a pair, so the grid keeps full rows either way.
+            // The two balances, each on its own (never added together). They come with the newer
+            // server only, and always as a pair, so the grid keeps full rows either way. What has no
+            // entry yet is for review only: on the website's page, not beside these.
             if let owed = t.owed, let execOpen = t.execOpen {
                 GridRow {
                     tile("المتبقي على العملاء", Fmt.sar(owed))
@@ -195,7 +196,7 @@ struct OverviewView: View {
                 }
             }
             GridRow {
-                tile("غير المصنّف من العقود", Fmt.sar(t.remaining), tone: t.remaining < 0 ? .bad : nil)
+                tile("دخل منتظر", Fmt.sar(t.pendingIncome ?? 0), sub: "لا يدخل في الالتزامات")
                 tile("التزامات قائمة", Fmt.sar(t.pending + t.unregistered), sub: Fmt.items(items), tone: items > 0 ? .warn : nil)
             }
         }

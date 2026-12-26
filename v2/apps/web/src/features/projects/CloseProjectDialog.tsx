@@ -106,7 +106,7 @@ function ExecutionBudget({ f, settled }: { f: Check["figures"]; settled: boolean
       <h3 className="mb-2 font-semibold">ميزانية التنفيذ</h3>
       <ul className="space-y-1">
         <Row label="المتاح للتنفيذ" value={sar(f.available)} />
-        <Row label="المصاريف التشغيلية المسجّلة" value={sar(f.opExpenses)} />
+        <Row label="المصروفات المسجّلة على التنفيذ" value={sar(f.opExpenses)} />
         <Row
           label={execLabel(settled, f.remainingExec)}
           value={sar(f.remainingExec)}

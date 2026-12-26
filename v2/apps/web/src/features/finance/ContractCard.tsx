@@ -135,7 +135,7 @@ export function ContractCard({
 }
 
 /**
- * «غير مصنّف»: what is left of the contract after every entry (gross − all entries). Once the
+ * «لم يُسجَّل له قيد بعد»: what is left of the contract after every entry (gross − all entries). Once the
  * contract is collected it must not stay floating: it becomes profit (an income entry «فائض
  * المشروع») or a project expense. Before that it is only shown, since costs are still coming.
  */
@@ -185,7 +185,7 @@ function Unclassified({
   };
   return (
     <section
-      aria-label="مبلغ غير مصنّف"
+      aria-label="مبلغ بلا قيد"
       className="rounded-xl border border-warning-line bg-warning-soft p-3 text-sm"
     >
       <p className="flex flex-wrap items-center justify-between gap-2">

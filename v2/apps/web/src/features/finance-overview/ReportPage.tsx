@@ -4,6 +4,7 @@ import {
   BUDGET_DIFF_NOTE,
   FIN_CLOSE_LABEL,
   finCloseLabel,
+  UNCLASSIFIED_REVIEW,
 } from "@buad/domain";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -34,7 +35,6 @@ import {
   PERIOD_BASIS,
   PERIOD_BASIS_TEXT,
   PERIOD_EXPENSE_LABEL,
-  unclassifiedOf,
   vatRows,
 } from "./overview-figures";
 import { section } from "./report-blocks";
@@ -218,18 +218,12 @@ export function reportBlocks(
         ]),
       ["الإجمالي", sar(t.gross), sar(t.spent), sar(t.profit), pct(t.margin), ""],
     ),
-    // The balances get a table of their own: ten columns would not be readable on a page.
+    // The balances get a table of their own: nine columns would not be readable on a page.
     ...section(
       "bal",
       "أرصدة المشاريع",
-      [31, 18, 18, 18, 15],
-      [
-        "المشروع",
-        BALANCE_DEFS.owed.label,
-        BALANCE_DEFS.exec.label,
-        BALANCE_DEFS.unclassified.label,
-        FIN_CLOSE_LABEL,
-      ],
+      [37, 23, 23, 17],
+      ["المشروع", BALANCE_DEFS.owed.label, BALANCE_DEFS.exec.label, FIN_CLOSE_LABEL],
       [...r.projects]
         .sort((a, b) => b.profit - a.profit)
         .map((p) => [
@@ -242,14 +236,12 @@ export function reportBlocks(
           sar(p.owed ?? 0),
           // A closed or cancelled project needs nothing more: its difference has its own section.
           isSettled(p) ? "—" : sar(p.execOpen ?? 0),
-          sar(unclassifiedOf(p)),
           finCloseLabel(!!p.closed),
         ]),
       [
         "الإجمالي",
         sar(t.owed ?? 0),
         sar(t.execOpen ?? 0),
-        sar(t.unclassified ?? t.remaining ?? 0),
         `${t.closedProjects ?? 0} ${finCloseLabel(true)}`,
       ],
     ),
@@ -378,7 +370,6 @@ export function reportCsv(r: Report, period: Period) {
   const t = r.totals;
   const pendingIncome = r.obligations.pendingIncome ?? [];
   const diffs = budgetDiffRows(r.projects);
-  const UNCLASSIFIED = BALANCE_DEFS.unclassified.plural;
   const lines: (string | number)[][] = [
     ["التقرير المالي", r.org.name],
     ["الفترة", periodText(period)],
@@ -393,7 +384,9 @@ export function reportCsv(r: Report, period: Period) {
     ["هامش الربح %", t.margin],
     // The unclassified total first: its cell never moved (it was headed «المتبقي من العقود»).
     ...balanceLines(t)
-      .sort((a, b) => Number(b.label === UNCLASSIFIED) - Number(a.label === UNCLASSIFIED))
+      .sort(
+        (a, b) => Number(b.label === UNCLASSIFIED_REVIEW) - Number(a.label === UNCLASSIFIED_REVIEW),
+      )
       .map((l) => [l.label, l.amount]),
     ["المستلم من العملاء", t.received],
     ...(hasPeriod(period) ? [[PERIOD_EXPENSE_LABEL, t.periodExpense ?? 0]] : []),

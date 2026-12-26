@@ -1,4 +1,4 @@
-import { BALANCE_DEFS, BUDGET_DIFF_LABEL } from "@buad/domain";
+import { BALANCE_DEFS, BUDGET_DIFF_LABEL, UNCLASSIFIED_REVIEW } from "@buad/domain";
 import type { Overview, OverviewProject } from "./api";
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -26,10 +26,8 @@ export const LIFETIME_NOTE = PERIOD_BASIS[2];
 
 export const BUDGET_DIFF_SECTION = "فروق الميزانية للمشاريع المقفلة أو الملغاة";
 export const BUDGET_DIFF_TOTAL_LABEL = `${BUDGET_DIFF_LABEL} (مشاريع مقفلة أو ملغاة)`;
-export const PENDING_INCOME_LABEL = "دخل معلّق (متوقَّع دخوله)";
+export const PENDING_INCOME_LABEL = "دخل منتظر";
 export const PERIOD_EXPENSE_LABEL = "مصروفات قيود الفترة";
-/** The column header where the full name does not fit (the full name is shown beside it). */
-export const UNCLASSIFIED_SHORT = "غير المصنّف";
 
 export const hasPeriod = (p: { from?: string; to?: string }) => !!(p.from || p.to);
 
@@ -42,15 +40,15 @@ export const unclassifiedOf = (p: Pick<OverviewProject, "unclassified" | "remain
   p.unclassified ?? p.remaining ?? 0;
 
 /**
- * The three balances as summary lines, each under its own name and never added together,
- * then what closed and cancelled projects left of their budgets (only when there is any).
+ * The two balances as summary lines, each under its own name and never added together, then
+ * what has no entry yet (marked as a review figure), then what closed and cancelled projects left of their budgets (only when there is any).
  */
 export function balanceLines(t: Overview["totals"]): { label: string; amount: number }[] {
   const diff = t.budgetDiff ?? 0;
   return [
     { label: BALANCE_DEFS.owed.plural, amount: t.owed ?? 0 },
     { label: BALANCE_DEFS.exec.plural, amount: t.execOpen ?? 0 },
-    { label: BALANCE_DEFS.unclassified.plural, amount: t.unclassified ?? t.remaining ?? 0 },
+    { label: UNCLASSIFIED_REVIEW, amount: t.unclassified ?? t.remaining ?? 0 },
     ...(diff !== 0 ? [{ label: BUDGET_DIFF_TOTAL_LABEL, amount: diff }] : []),
   ];
 }

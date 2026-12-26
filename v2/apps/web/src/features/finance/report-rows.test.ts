@@ -1,4 +1,4 @@
-import { BALANCE_DEFS, BUDGET_DIFF_LABEL, summarize } from "@buad/domain";
+import { BALANCE_DEFS, BUDGET_DIFF_LABEL, summarize, UNCLASSIFIED_REVIEW } from "@buad/domain";
 import { DEFAULT_CTRL } from "@buad/schema/finance";
 import { describe, expect, it } from "vitest";
 import { sar } from "../../lib/format";
@@ -107,7 +107,7 @@ describe("project report: the three balances", () => {
     // 115,000 − 30,000 received; never the unclassified figure
     expect(value(BALANCE_DEFS.owed.label)).toEqual([sar(85_000)]);
     expect(value(BALANCE_DEFS.exec.label)).toEqual([sar(f.summary.remainingExec)]);
-    expect(value(BALANCE_DEFS.unclassified.label)).toEqual([sar(f.summary.remainingFromGross)]);
+    expect(value(UNCLASSIFIED_REVIEW)).toEqual([sar(f.summary.remainingFromGross)]);
     expect(value("المستلم من العميل")).toEqual([sar(30_000)]);
     // 115,000 − (20,000 + 10,000 + 5,000): the cancelled entry is not counted
     expect(f.summary.remainingFromGross).toBe(80_000);
@@ -130,7 +130,7 @@ describe("project report: the three balances", () => {
     for (const internal of [
       "إجمالي الأتعاب والاستقطاعات",
       "المتاح للتنفيذ",
-      "المصاريف التشغيلية المسجّلة",
+      "المصروفات المسجّلة على التنفيذ",
       BALANCE_DEFS.exec.label,
     ])
       expect(labels(rows)).not.toContain(internal);
@@ -139,8 +139,9 @@ describe("project report: the three balances", () => {
     expect(rows.find((r) => r[0] === BALANCE_DEFS.owed.label)?.[1]).toBe(sar(85_000));
     // a viewer who may not see profit gets the same rows, whatever mode was asked for
     expect(summaryRows({ ...f, profitHidden: true }, "detailed")).toEqual(rows);
-    // One «المتبقي على العميل», and the unclassified amount under its own name (as in the sheet).
-    expect(labels(rows)).toContain(BALANCE_DEFS.unclassified.label);
+    // What has no entry yet is our own check: not on the client's copy, nor in its sheet.
+    expect(labels(rows)).not.toContain(UNCLASSIFIED_REVIEW);
+    expect(labels(reportSheetRows(f, project(), "client"))).not.toContain(UNCLASSIFIED_REVIEW);
     expect(labels(rows)).not.toContain("المتبقي من العقد");
   });
 
@@ -172,8 +173,8 @@ describe("project report: the three balances", () => {
       [],
       ["قيمة العقد الكاملة", 115_000],
       ["الضريبة", 15_000],
-      ["إجمالي المصروف", 35_000],
-      [BALANCE_DEFS.unclassified.label, 80_000],
+      ["إجمالي المسجّل على العقد", 35_000],
+      [UNCLASSIFIED_REVIEW, 80_000],
     ]);
     expect(labels(rows)).not.toContain("المتبقي");
     expect(rows).toContainEqual(["المستلم من العميل", 30_000]);

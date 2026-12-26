@@ -315,7 +315,7 @@ export const financeApp = new Hono<Env>()
         // The fee rates and the figures the profit is worked out from go too, or it could be
         // rebuilt from them (execution fee + margins + other income).
         ctrl: { ...data.ctrl, execV: 0, mktV: 0 },
-        entries: data.entries.map((e) => ({ ...e, profitMargin: 0 })),
+        entries: data.entries.map((e) => ({ ...e, profitMargin: 0, fromProfit: 0 })),
         summary: {
           ...data.summary,
           profit: 0,
@@ -324,6 +324,8 @@ export const financeApp = new Hono<Env>()
           execIncomeReg: 0,
           nonExecInc: 0,
           mkt: 0,
+          otherProfit: 0,
+          fromProfit: 0,
         },
         profitHidden: true,
       });
@@ -432,6 +434,10 @@ export const financeApp = new Hono<Env>()
       projectId: project.id,
       date: v.date || today(),
       amount: fromRiyals(v.amount),
+      fromProfit:
+        v.type === "expense" && me.perms.includes("finance.profit")
+          ? fromRiyals(Math.min(v.fromProfit, v.amount))
+          : 0,
       source: "manual",
       createdBy: me.id,
       createdAt: t,
@@ -447,7 +453,7 @@ export const financeApp = new Hono<Env>()
     const project = c.get("project");
     const e = await entryOf(db, project.id, c.req.param("entryId"));
     if (!e) return c.json({ ok: false, error: "not_found" }, 404);
-    const { amount, taxInvoice, ...v } = c.req.valid("json");
+    const { amount, fromProfit, taxInvoice, ...v } = c.req.valid("json");
     if (v.cat !== undefined && !(await validCat(db, project.id, v.cat)))
       return c.json({ ok: false, error: "invalid_category" }, 400);
     if (!(await validAsset(db, me.orgId, v.assetId)))
@@ -464,12 +470,22 @@ export const financeApp = new Hono<Env>()
             await loadVatRate(db, me.orgId),
           )
         : {};
+    // Someone without «إظهار الأرباح» was sent zero for this, so their save must not clear it.
+    const charged =
+      fromProfit !== undefined && me.perms.includes("finance.profit")
+        ? fromRiyals(fromProfit)
+        : e.fromProfit;
     await db
       .update(financeEntries)
       .set({
         ...v,
         ...ti,
         ...(amount !== undefined ? { amount: fromRiyals(amount) } : {}),
+        // Never above the expense itself, also when only the amount or the type changes.
+        fromProfit:
+          type === "expense"
+            ? Math.min(charged, amount !== undefined ? fromRiyals(amount) : e.amount)
+            : 0,
         updatedBy: me.id,
         updatedAt: nowSec(),
       })

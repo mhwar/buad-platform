@@ -733,10 +733,12 @@ execIncomeReg = Σ income entries cat "exec" ; nonExecInc = totalIncome − exec
 mktShare = mktInternal ? mkt : 0
 profit = max(0, (execIncomeReg>0 ? execIncomeReg : execAmt) + profitMargins + nonExecInc + mktShare)
 available = grossTotal − execAmt − mkt − cb − cfAmt ; obligations = execAmt+mkt+cb+cfAmt
-opExpenses = Σ expenses in opCats ; remainingExec = available − opExpenses
+opExpenses = Σ expenses in opCats ; remainingExec = available − opExpenses   (v1; the API overrides both, see below)
 totalSpent = Σ expenses ; remainingFromGross = grossTotal − Σ all entries  (= "unclassified" «غير المصنّف من العقد»; not what the client owes)
 missingItems: agreement items with amount>0 but no entry of that cat (Arabic names)
 ```
+Execution balance in the API (domain `executionSpent`, not v1): every live expense counts whatever its category, `opCats` is no longer read; an agreement item (exec, mkt, cashback, cf) counts only above its agreed amount; paid income outside the agreement («فائض المشروع») counts as `otherProfit`, pending income does not. `entries[].fromProfit` (halalas out, riyals in; expenses only, ≤ amount) is the part borne by the profit: it lowers `profit`, not `remainingExec`. `remainingExec = available − opExpenses − otherProfit`. Summary adds `otherProfit`, `fromProfit`, `pendingExpenses`, `pendingIncome`.
+
 Summary keys: cv, vatIncluded, vatPct, vatAmt, contractNet, grossTotal, execAmt, mkt, cb, cfAmt, budgetTotal, available, obligations, opExpenses, remainingExec, totalSpent, remainingFromGross, totalDeductions, opCats, defaultOpCats, totalExpenses, totalIncome, totalAllEntries, execIncomeReg, nonExecInc, profitMargins, profit, remaining, isInternalMkt, missingItems.
 
 ### 6.5 Finance entry rules

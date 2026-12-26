@@ -5,6 +5,7 @@ import {
   FIN_CLOSE_LABEL,
   finCloseLabel,
   summarize,
+  UNCLASSIFIED_REVIEW,
 } from "@buad/domain";
 import { DEFAULT_CTRL } from "@buad/schema/finance";
 import { render, screen, within } from "@testing-library/react";
@@ -26,7 +27,6 @@ import {
   PERIOD_BASIS,
   PERIOD_BASIS_TEXT,
   PERIOD_EXPENSE_LABEL,
-  UNCLASSIFIED_SHORT,
   vatRows,
 } from "./overview-figures";
 import { reportBlocks, reportCsv } from "./ReportPage";
@@ -45,7 +45,7 @@ describe("overview figures (shared by the screen, the PDF and the CSV)", () => {
     expect(balanceLines(t)).toEqual([
       { label: BALANCE_DEFS.owed.plural, amount: 75000 },
       { label: BALANCE_DEFS.exec.plural, amount: 30000 },
-      { label: BALANCE_DEFS.unclassified.plural, amount: 124000 },
+      { label: UNCLASSIFIED_REVIEW, amount: 124000 },
       { label: BUDGET_DIFF_TOTAL_LABEL, amount: 2000 },
     ]);
     // …and each total is the sum of its own column, never of another balance.
@@ -59,7 +59,7 @@ describe("overview figures (shared by the screen, the PDF and the CSV)", () => {
     expect(lines.map((l) => l.label)).toEqual([
       BALANCE_DEFS.owed.plural,
       BALANCE_DEFS.exec.plural,
-      BALANCE_DEFS.unclassified.plural,
+      UNCLASSIFIED_REVIEW,
     ]);
   });
 
@@ -100,7 +100,6 @@ describe("overview figures (shared by the screen, the PDF and the CSV)", () => {
     expect(PERIOD_BASIS_TEXT).toContain("المؤرخة في الفترة");
     // The old sentence was wrong: a project does not enter by its contract date first.
     expect(PERIOD_BASIS_TEXT).not.toContain("تدخل الفترة بتاريخ عقدها");
-    expect(BALANCE_DEFS.unclassified.label.startsWith(UNCLASSIFIED_SHORT)).toBe(true);
   });
 });
 
@@ -114,7 +113,7 @@ describe("report CSV", () => {
     const t = report().totals;
     expect(value(BALANCE_DEFS.owed.plural)).toBe(t.owed);
     expect(value(BALANCE_DEFS.exec.plural)).toBe(t.execOpen);
-    expect(value(BALANCE_DEFS.unclassified.plural)).toBe(t.unclassified);
+    expect(value(UNCLASSIFIED_REVIEW)).toBe(t.unclassified);
     expect(value(BUDGET_DIFF_TOTAL_LABEL)).toBe(t.budgetDiff);
     expect(value("المستلم من العملاء")).toBe(t.received);
     expect(value(PERIOD_EXPENSE_LABEL)).toBe(t.periodExpense);
@@ -249,9 +248,7 @@ describe("report PDF sections", () => {
     const t = report().totals;
     expect(rowOf(BALANCE_DEFS.owed.plural)).toEqual([[BALANCE_DEFS.owed.plural, sar(t.owed)]]);
     expect(rowOf(BALANCE_DEFS.exec.plural)).toEqual([[BALANCE_DEFS.exec.plural, sar(t.execOpen)]]);
-    expect(rowOf(BALANCE_DEFS.unclassified.plural)).toEqual([
-      [BALANCE_DEFS.unclassified.plural, sar(t.unclassified)],
-    ]);
+    expect(rowOf(UNCLASSIFIED_REVIEW)).toEqual([[UNCLASSIFIED_REVIEW, sar(t.unclassified)]]);
     expect(rowOf(BUDGET_DIFF_TOTAL_LABEL)).toEqual([[BUDGET_DIFF_TOTAL_LABEL, sar(2000)]]);
     expect(rowOf(PERIOD_EXPENSE_LABEL)).toEqual([[PERIOD_EXPENSE_LABEL, sar(t.periodExpense)]]);
     expect(container.textContent).not.toContain("المتبقي من العقود");
@@ -267,7 +264,7 @@ describe("report PDF sections", () => {
 
   it("balances table: a closed project shows «—» for execution and its close stamp", () => {
     show();
-    // The same first cell appears in the profitability table: take the balances row (5 cells).
+    // The same first cell appears in the profitability table: take the balances row (4 cells).
     const closed = screen
       .getAllByRole("row")
       .map((r) =>
@@ -275,9 +272,9 @@ describe("report PDF sections", () => {
           .queryAllByRole("cell")
           .map((c) => c.textContent ?? ""),
       )
-      .filter((c) => c.length === 5 && c[0]?.startsWith("ملتقى تجريبي"));
+      .filter((c) => c.length === 4 && c[0]?.startsWith("ملتقى تجريبي"));
     expect(closed).toHaveLength(1);
-    expect(closed[0]?.slice(1)).toEqual([sar(0), "—", sar(1000), finCloseLabel(true)]);
+    expect(closed[0]?.slice(1)).toEqual([sar(0), "—", finCloseLabel(true)]);
     const total = screen
       .getAllByRole("row")
       .map((r) =>
@@ -285,8 +282,8 @@ describe("report PDF sections", () => {
           .queryAllByRole("cell")
           .map((c) => c.textContent ?? ""),
       )
-      .filter((c) => c.length === 5 && c[0] === "الإجمالي");
-    expect(total[0]?.slice(1, 4)).toEqual([sar(75000), sar(30000), sar(124000)]);
+      .filter((c) => c.length === 4 && c[0] === "الإجمالي");
+    expect(total[0]?.slice(1, 3)).toEqual([sar(75000), sar(30000)]);
   });
 
   it("VAT section lists the project without tax, so the rows reach the total", () => {
@@ -321,7 +318,7 @@ describe("finance screen", () => {
     expect(within(tile).getByText(BALANCE_DEFS.owed.note)).toBeInTheDocument();
   });
 
-  it("three balance tiles, the close state apart from the status, differences and pending income", async () => {
+  it("two balance tiles, the close state apart from the status, differences and pending income", async () => {
     const data = report();
     const { container } = await renderWithApp(
       <Dashboard data={data} sort="profit" setSort={() => {}} />,
@@ -333,9 +330,11 @@ describe("finance screen", () => {
         .find(Boolean) as HTMLElement;
     expect(within(tileOf(BALANCE_DEFS.owed.plural)).getByText(money(75000))).toBeInTheDocument();
     expect(within(tileOf(BALANCE_DEFS.exec.plural)).getByText(money(30000))).toBeInTheDocument();
-    expect(
-      within(tileOf(BALANCE_DEFS.unclassified.plural)).getByText(money(124000)),
-    ).toBeInTheDocument();
+    // The third figure is a closed list for review, not a tile, a column or a definition.
+    const review = screen.getByText(`للمراجعة: ${BALANCE_DEFS.unclassified.plural}`);
+    expect(review.closest("details")).not.toHaveAttribute("open");
+    expect(within(review.closest("details")!).getByText(money(124000))).toBeInTheDocument();
+    expect(screen.queryAllByText(BALANCE_DEFS.unclassified.plural)).toHaveLength(0);
     expect(container.textContent).not.toContain("المتبقي من العقود");
     // «مكتمل» and «مقفل مالياً» are two things: one closed, one completed and still open.
     expect(screen.getAllByText(finCloseLabel(true)).length).toBeGreaterThan(0);

@@ -105,21 +105,21 @@ describe("الأرصدة الثلاثة", () => {
     const fin = (await call("GET", F(id))).body;
     const s = fin.summary;
     expect(r2(s.grossTotal - fin.received)).toBe(80000); // المتبقي على العميل
-    expect(r2(s.remainingExec)).toBe(64500); // المتبقي للتنفيذ
-    expect(r2(s.remainingFromGross)).toBe(42000); // غير المصنّف من العقد
+    expect(r2(s.remainingExec)).toBe(42000); // المتبقي للتنفيذ
+    expect(r2(s.remainingFromGross)).toBe(42000); // لم يُسجَّل له قيد بعد
 
     const o = await overview();
     expect(row(o, id)).toMatchObject({
       owed: 80000,
-      exec: 64500,
-      execOpen: 64500,
+      exec: 42000,
+      execOpen: 42000,
       budgetDiff: 0,
       unclassified: 42000,
       remaining: 42000, // the old field name: the same unclassified figure, never a collection balance
       received: 150000,
       closed: false,
     });
-    expect(o.totals).toMatchObject({ owed: 80000, execOpen: 64500, unclassified: 42000 });
+    expect(o.totals).toMatchObject({ owed: 80000, execOpen: 42000, unclassified: 42000 });
     // The totals are not each other's sum.
     expect(o.totals.owed).not.toBe(o.totals.execOpen + o.totals.unclassified);
 
@@ -130,8 +130,8 @@ describe("الأرصدة الثلاثة", () => {
       remaining: 80000,
       unclassified: 42000,
       available: 210000,
-      opExpenses: 145500,
-      remainingExec: 64500,
+      opExpenses: 168000,
+      remainingExec: 42000,
     });
   });
 
@@ -432,6 +432,6 @@ describe("حالات الأطراف", () => {
   it("the names of the three balances are the shared ones", () => {
     expect(BALANCE_DEFS.owed.label).toBe("المتبقي على العميل");
     expect(BALANCE_DEFS.exec.label).toBe("المتبقي للتنفيذ");
-    expect(BALANCE_DEFS.unclassified.label).toBe("غير المصنّف من العقد");
+    expect(BALANCE_DEFS.unclassified.label).toBe("لم يُسجَّل له قيد بعد");
   });
 });

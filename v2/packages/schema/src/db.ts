@@ -277,6 +277,8 @@ export const financeEntries = sqliteTable(
     profitMarginType: text("profit_margin_type", { enum: FEE_TYPES }).notNull().default("pct"),
     status: text("status", { enum: ENTRY_STATUSES }).notNull().default(""),
     note: text("note").notNull().default(""),
+    /** The part of this expense taken out of the company's profit, not of «المتبقي للتنفيذ». */
+    fromProfit: integer("from_profit_halalas").notNull().default(0),
     /**
      * Purchase with a tax invoice: the VAT in it is claimable and appears in the VAT report.
      * Independent of profit_margin (the old «استخراج 13.043%» button), which is left alone.

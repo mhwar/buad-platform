@@ -52,6 +52,8 @@ export type Entry = {
   invoiceDate: string;
   /** «cf» entries: the contract's VAT held for ZATCA, a real fee, or not yet said. */
   cfKind?: "" | "vat" | "fee";
+  /** halalas: the part of this expense taken out of the profit instead of the execution budget. */
+  fromProfit?: number;
   /** The receipt or invoice attached to the entry (an asset id); "" = none. */
   assetId?: string;
 };

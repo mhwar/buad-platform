@@ -76,7 +76,7 @@ struct CompanyView: View {
             }
             GridRow {
                 tile("المتاح للتوزيع", Fmt.sar(d.allTime.available), sub: "كل الفترات − ما وُزّع")
-                tile("الحد الأدنى في البنك", Fmt.sar(d.bankMinimum), sub: "ما تحتاجه المشاريع الجارية للتنفيذ", tone: .warn)
+                tile("المحجوز للمشاريع", Fmt.sar(d.bankMinimum), sub: "يبقى في الحساب لإكمال المشاريع التي لم تُقفل", tone: .warn)
             }
         }
     }

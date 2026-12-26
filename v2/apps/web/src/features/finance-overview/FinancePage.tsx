@@ -1,11 +1,11 @@
 import {
   BALANCE_DEFS,
-  BALANCE_KEYS,
   BUDGET_DIFF_LABEL,
   BUDGET_DIFF_NOTE,
   execLabel,
   FIN_CLOSE_LABEL,
   finCloseLabel,
+  HEADLINE_BALANCES,
 } from "@buad/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
@@ -66,7 +66,6 @@ import {
   LIFETIME_NOTE,
   PENDING_INCOME_LABEL,
   PERIOD_EXPENSE_LABEL,
-  UNCLASSIFIED_SHORT,
   unclassifiedOf,
 } from "./overview-figures";
 import { PartnersTab } from "./PartnersTab";
@@ -357,7 +356,7 @@ export function Dashboard({
             prev && { now: t.spent, prev: prev.totals.spent, label: prevLabel, lowerIsBetter: true }
           }
         />
-        {/* Three balances, three tiles: each answers its own question and they are never added. */}
+        {/* What is left to receive and what is left to spend: never added. The third is under review. */}
         <BalanceTile
           title={BALANCE_DEFS.owed.plural}
           value={sar(t.owed ?? 0)}
@@ -377,19 +376,16 @@ export function Dashboard({
           formula={BALANCE_DEFS.exec.formula}
           note={BALANCE_DEFS.exec.note}
         />
-        <BalanceTile
-          title={BALANCE_DEFS.unclassified.plural}
-          value={sar(unclassified)}
-          sub="لم يُسجَّل تحت أي بند · ليس رصيد تحصيل"
-          tone={unclassified < 0 ? "bad" : undefined}
-          formula={BALANCE_DEFS.unclassified.formula}
-          note={BALANCE_DEFS.unclassified.note}
-        />
         <Tile
           title="التزامات قائمة"
           value={sar(t.pending + t.unregistered)}
-          sub={`${obligations} بند: بنود معلّقة وبنود اتفاقية غير مسجّلة`}
+          sub={`${obligations} بند: مصروفات لم تُدفع وبنود اتفاقية غير مسجّلة`}
           tone={obligations ? "warn" : undefined}
+        />
+        <Tile
+          title={PENDING_INCOME_LABEL}
+          value={sar(t.pendingIncome ?? 0)}
+          sub="لنا ولم يصل بعد · لا يدخل في الالتزامات"
         />
       </div>
       {inPeriod && <p className="text-xs text-muted">{LIFETIME_NOTE}</p>}
@@ -429,8 +425,8 @@ export function Dashboard({
             rows={data.projects}
             initialSort={{ key: "profit", dir: "desc" }}
             rowKey={(p) => p.id}
-            // On a phone: contract, profit, margin, then the three balances.
-            cardFields={6}
+            // On a phone: contract, profit, margin, then the two balances.
+            cardFields={5}
             columns={[
               {
                 key: "name",
@@ -508,24 +504,12 @@ export function Dashboard({
                     </span>
                   ),
               },
-              {
-                key: "unclassified",
-                header: UNCLASSIFIED_SHORT,
-                numeric: true,
-                sort: (p) => unclassifiedOf(p),
-                cell: (p) => (
-                  <span
-                    title={BALANCE_DEFS.unclassified.label}
-                    className={unclassifiedOf(p) < 0 ? "text-danger-ink" : ""}
-                  >
-                    {sar(unclassifiedOf(p))}
-                  </span>
-                ),
-              },
             ]}
           />
         </div>
       </Card>
+
+      <ReviewOnly projects={data.projects} total={unclassified} />
 
       {diffs.length > 0 && (
         <Card>
@@ -629,15 +613,51 @@ export function Dashboard({
   );
 }
 
+/**
+ * Contract money with no entry of any kind yet, project by project: a bookkeeping check, closed
+ * until asked for, and never a tile beside the balances people decide with.
+ */
+function ReviewOnly({ projects, total }: { projects: OverviewProject[]; total: number }) {
+  const d = BALANCE_DEFS.unclassified;
+  const rows = projects
+    .filter((p) => Math.abs(unclassifiedOf(p)) > 0.5)
+    .sort((a, b) => unclassifiedOf(b) - unclassifiedOf(a));
+  if (!rows.length) return null;
+  return (
+    <Card>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-semibold">للمراجعة: {d.plural}</summary>
+        <p className="mt-2 mb-4 text-xs text-muted">
+          {d.formula}. {d.note}
+        </p>
+        <ul className="divide-y rounded-lg border">
+          {rows.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 p-3">
+              <FinanceLink id={p.id} name={p.name} />
+              <span
+                className={`font-semibold tabular-nums ${unclassifiedOf(p) < 0 ? "text-danger-ink" : ""}`}
+              >
+                {sar(unclassifiedOf(p))}
+              </span>
+            </li>
+          ))}
+          <li className="flex items-center justify-between gap-3 bg-canvas/60 p-3 font-semibold">
+            <span>الإجمالي</span>
+            <span className="tabular-nums">{sar(total)}</span>
+          </li>
+        </ul>
+      </details>
+    </Card>
+  );
+}
+
 /** The names behind the table's balance columns, one tap away (the names come from the domain). */
 function BalanceLegend() {
   return (
     <details className="px-5 pt-2 text-xs">
-      <summary className="cursor-pointer text-brand">
-        تعريف الأرصدة الثلاثة و{FIN_CLOSE_LABEL}
-      </summary>
+      <summary className="cursor-pointer text-brand">تعريف الرصيدين و{FIN_CLOSE_LABEL}</summary>
       <dl className="mt-2 space-y-2">
-        {BALANCE_KEYS.map((k) => (
+        {HEADLINE_BALANCES.map((k) => (
           <div key={k}>
             <dt className="font-semibold">{BALANCE_DEFS[k].label}</dt>
             <dd className="text-muted">

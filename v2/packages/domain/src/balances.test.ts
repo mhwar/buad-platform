@@ -4,11 +4,12 @@ import {
   BALANCE_KEYS,
   execLabel,
   finCloseLabel,
+  HEADLINE_BALANCES,
   owedByClient,
   projectBalances,
 } from "./balances";
 import { bankMinimum } from "./company";
-import { type StoredFinance, summarize } from "./finance-adapter";
+import { execOverrun, type StoredFinance, summarize } from "./finance-adapter";
 
 /* Made-up projects (no real names or data). The figures are chosen so each balance has a
  * value of its own that cannot be mistaken for another. Stored money is in halalas. */
@@ -62,11 +63,12 @@ const of = (
   projectBalances({ status, closed, received, summary: summarize(f) });
 
 describe("the three balances of a project", () => {
-  it("names exactly three, each with a definition", () => {
+  it("names two headline balances and one for review, each with a definition", () => {
     expect(BALANCE_KEYS).toEqual(["owed", "exec", "unclassified"]);
+    expect(HEADLINE_BALANCES).toEqual(["owed", "exec"]);
     expect(BALANCE_DEFS.owed.label).toBe("المتبقي على العميل");
     expect(BALANCE_DEFS.exec.label).toBe("المتبقي للتنفيذ");
-    expect(BALANCE_DEFS.unclassified.label).toBe("غير المصنّف من العقد");
+    expect(BALANCE_DEFS.unclassified.label).toBe("لم يُسجَّل له قيد بعد");
     const labels = BALANCE_KEYS.map((k) => BALANCE_DEFS[k].label);
     expect(new Set(labels).size).toBe(3);
     // No balance goes by the bare word that used to name all three.
@@ -80,12 +82,15 @@ describe("the three balances of a project", () => {
   it("keeps collection, execution and unclassified apart on the same project", () => {
     const b = of(threeApart, 150000);
     expect(b.owed).toBe(80000); // 230,000 − 150,000 received
-    expect(b.exec).toBe(64500); // 210,000 available − 145,500 operating
+    expect(b.exec).toBe(42000); // 210,000 available − 145,500 − the 22,500 charge
     expect(b.unclassified).toBe(42000); // 230,000 − 188,000 registered
-    // Three different numbers, and none is the sum or the difference of the other two.
-    expect(new Set([b.owed, b.exec, b.unclassified]).size).toBe(3);
-    expect(b.owed).not.toBe(b.exec + b.unclassified);
-    expect(b.exec).not.toBe(b.owed - b.unclassified);
+    // With every agreed item registered the two meet; an agreed fee with no entry yet parts them,
+    // and the execution balance has it taken out already.
+    const noFee = of(
+      { ...threeApart, entries: threeApart.entries.filter((e) => e.cat !== "exec") },
+      150000,
+    );
+    expect(noFee).toMatchObject({ exec: 42000, unclassified: 62000 });
   });
 
   it("moves only the balance its own event belongs to", () => {
@@ -98,13 +103,13 @@ describe("the three balances of a project", () => {
       { ...threeApart, entries: [...threeApart.entries, entry("expense", "other", 1000)] },
       150000,
     );
-    expect(spent).toMatchObject({ owed: base.owed, exec: 63500, unclassified: 41000 });
-    // A charge outside operations: unclassified only.
+    expect(spent).toMatchObject({ owed: base.owed, exec: 41000, unclassified: 41000 });
+    // An additional charge is an expense like any other.
     const charge = of(
       { ...threeApart, entries: [...threeApart.entries, entry("expense", "cf", 500)] },
       150000,
     );
-    expect(charge).toMatchObject({ owed: base.owed, exec: base.exec, unclassified: 41500 });
+    expect(charge).toMatchObject({ owed: base.owed, exec: 41500, unclassified: 41500 });
     // A cancelled entry counts nowhere.
     const cancelled = of(
       {
@@ -124,15 +129,15 @@ describe("the three balances of a project", () => {
       },
       150000,
     );
-    expect(b.exec).toBe(60000);
+    expect(b.exec).toBe(37500);
     expect(b.pendingExpenses).toBe(4500);
   });
 
   it("collection complete, execution budget still open", () => {
     const b = of(threeApart, 230000);
     expect(b.owed).toBe(0);
-    expect(b.exec).toBe(64500);
-    expect(b.execOpen).toBe(64500);
+    expect(b.exec).toBe(42000);
+    expect(b.execOpen).toBe(42000);
     expect(b.budgetDiff).toBe(0);
   });
 
@@ -181,7 +186,7 @@ describe("the three balances of a project", () => {
     expect(of(threeApart, 150000, "cancelled")).toMatchObject({
       owed: 0,
       execOpen: 0,
-      budgetDiff: 64500,
+      budgetDiff: 42000,
     });
   });
 
@@ -220,5 +225,66 @@ describe("the three balances of a project", () => {
     });
     expect(bankMinimum([p("a", false)])).toBe(3600);
     expect(bankMinimum([p("a", false), p("b", true)])).toBe(3600);
+  });
+});
+
+describe("«المتبقي للتنفيذ»: every expense, each agreed item once", () => {
+  // Contract 115,000 with VAT; fees 10,000 agreed, marketing 5,000 agreed: 100,000 available.
+  const base = (entries: StoredFinance["entries"]): StoredFinance => ({
+    ctrl: ctrl({ contractValue: h(100000), mktV: 5 }),
+    entries,
+    budget: [{ amount: h(9000) }],
+  });
+  const left = (entries: StoredFinance["entries"]) => summarize(base(entries)).remainingExec;
+
+  it("takes an expense of any category, also on a budget line; a planned line alone takes nothing", () => {
+    expect(left([])).toBe(100000);
+    for (const cat of ["salary", "bdg_1", "cc_travel", "cf", "vat"])
+      expect(left([entry("expense", cat, 1000)])).toBe(99000);
+  });
+
+  it("an agreed item is taken once, whether only agreed or registered too; above it, the excess", () => {
+    expect(left([entry("income", "exec", 10000), entry("expense", "mkt", 5000)])).toBe(100000);
+    expect(left([entry("expense", "mkt", 2000)])).toBe(100000);
+    expect(left([entry("expense", "mkt", 7000)])).toBe(98000);
+  });
+
+  it("a surplus registered as profit empties the balance", () => {
+    const s = summarize(base([entry("expense", "salary", 70000), entry("income", "other", 30000)]));
+    expect(s.remainingExec).toBe(0);
+    expect(s.otherProfit).toBe(30000);
+    // Awaited income is not in yet: it takes nothing from the balance.
+    expect(left([entry("income", "other", 30000, "pending")])).toBe(100000);
+  });
+
+  it("an expense charged to the profit lowers the profit, not the balance, and is counted once", () => {
+    const paid = [entry("income", "exec", 10000), entry("expense", "mkt", 5000)];
+    const spent = { ...entry("expense", "salary", 103000), fromProfit: h(3000) };
+    const s = summarize(base([...paid, spent]));
+    expect(s).toMatchObject({
+      remainingExec: 0,
+      profit: 7000,
+      fromProfit: 3000,
+      opExpenses: 100000,
+    });
+    expect(s.totalExpenses).toBe(108000); // all of it was really spent
+    expect(s.remainingFromGross).toBe(0);
+    // A loss is said, not rounded up to zero.
+    expect(summarize(base([...paid, { ...spent, fromProfit: h(12000) }])).profit).toBe(-2000);
+  });
+
+  it("execOverrun: how far a new or edited entry goes above what is left", () => {
+    const rows = [{ ...entry("expense", "salary", 99000), id: "a" }];
+    const f = { entries: rows, summary: summarize(base(rows)) };
+    expect(execOverrun(f, entry("expense", "other", 1000))).toBe(0);
+    expect(execOverrun(f, entry("expense", "other", 1500))).toBe(500);
+    expect(execOverrun(f, entry("expense", "other", 1500, "cancelled"))).toBe(0);
+    expect(execOverrun(f, entry("expense", "mkt", 5000))).toBe(0); // agreed, already out
+    expect(execOverrun(f, { ...entry("expense", "other", 1500), fromProfit: h(500) })).toBe(0);
+    // Editing counts the difference only, and lowering an entry never warns.
+    expect(execOverrun(f, entry("expense", "salary", 100500), "a")).toBe(500);
+    const over = [{ ...entry("expense", "salary", 105000), id: "a" }];
+    const g = { entries: over, summary: summarize(base(over)) };
+    expect(execOverrun(g, entry("expense", "salary", 104000), "a")).toBe(0);
   });
 });

@@ -81,6 +81,7 @@ export function FinanceStrip({
   onRegister,
   fromV1 = false,
   isOwner = false,
+  execSettled = false,
 }: {
   projectId: string;
   canEdit: boolean;
@@ -89,12 +90,18 @@ export function FinanceStrip({
   /** Project came from the current platform: its real finance may still be waiting to be imported. */
   fromV1?: boolean;
   isOwner?: boolean;
+  /** As in ContractSummary: closed or cancelled, so the balance is «فرق الميزانية». */
+  execSettled?: boolean;
 }) {
   const q = useFinance(projectId);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const unclassified = useBalanceDef("unclassified");
+  const execName = execLabel(execSettled, q.data?.summary.remainingExec ?? 0);
+  const exec = useBalanceDef("exec", {
+    label: execName,
+    extra: execSettled ? BUDGET_DIFF_NOTE : undefined,
+  });
   if (q.isPending) return <Card className="mb-6 h-36 animate-pulse" aria-busy />;
   if (!q.data) return null;
   const { summary: s, ctrl } = q.data;
@@ -123,7 +130,7 @@ export function FinanceStrip({
         {/* The contract value and its collection live in «العقد والتحصيل»; this strip is what
             the project earns and spends, so no figure appears twice on the page. */}
         <Stat
-          label="المصروف من العقد"
+          label="المسجّل على العقد"
           value={sar(s.totalDeductions)}
           sub={
             s.pendingExpenses > 0 ? `منه معلّق ${sar(s.pendingExpenses)}` : `${pct(spent)} من العقد`
@@ -136,12 +143,12 @@ export function FinanceStrip({
           tone={q.data.profitHidden ? undefined : "good"}
         />
         <Stat
-          label={BALANCE_DEFS.unclassified.label}
-          value={sar(s.remaining)}
-          tone={s.remaining < 0 ? "bad" : undefined}
-          sub={s.remaining < 0 ? "▲ تجاوز قيمة العقد" : undefined}
-          info={unclassified.toggle}
-          note={unclassified.panel}
+          label={execName}
+          value={sar(s.remainingExec)}
+          tone={s.remainingExec < -0.005 ? "bad" : undefined}
+          sub={s.remainingExec < -0.005 ? "▲ صُرف أكثر من المتاح" : undefined}
+          info={exec.toggle}
+          note={exec.panel}
         />
         <Stat
           label="هامش الربح"
@@ -383,7 +390,10 @@ export function ContractSummary({
         {s.cfAmt > 0 && <Row sign="−" label="رسوم إضافية" v={s.cfAmt} tone="neg" />}
         <li className="my-1.5 border-t" />
         <Row sign="=" label="المتاح للتنفيذ" v={s.available} strong />
-        <Row sign="−" label="المصاريف التشغيلية" v={s.opExpenses} tone="neg" />
+        <Row sign="−" label="المصروفات المسجّلة" v={s.opExpenses} tone="neg" />
+        {s.otherProfit > 0 && (
+          <Row sign="−" label="مسجّل أرباحاً غير الأتعاب" v={s.otherProfit} tone="neg" />
+        )}
         <li className="my-1.5 border-t" />
         <Row
           sign="="
@@ -395,6 +405,19 @@ export function ContractSummary({
         />
         {exec.panel && <li>{exec.panel}</li>}
       </ul>
+      {s.fromProfit > 0 && (
+        <p className="mt-2 text-xs text-muted">
+          مصروفات خُصمت من الربح: <b className="text-ink">{sar(s.fromProfit)}</b>، فلا تدخل هنا.
+        </p>
+      )}
+      {Math.abs(s.remainingFromGross) > 0.5 && (
+        <p className="mt-2 text-xs text-muted">
+          للمراجعة · {BALANCE_DEFS.unclassified.label}:{" "}
+          <b className={s.remainingFromGross < 0 ? "text-danger-ink" : "text-ink"}>
+            {sar(s.remainingFromGross)}
+          </b>
+        </p>
+      )}
       <div className="mt-5 space-y-2.5 text-xs">
         {[
           { label: "الدخل المسجّل", v: s.totalIncome, cls: "bg-success" },
@@ -564,11 +587,14 @@ export function Transactions({
   canEdit,
   adding,
   setAdding,
+  onSettings,
 }: {
   projectId: string;
   canEdit: boolean;
   adding: "new" | "agreement" | null;
   setAdding: (v: "new" | "agreement" | null) => void;
+  /** Opens the contract settings (offered when an expense goes above what is left). */
+  onSettings?: () => void;
 }) {
   const q = useFinance(projectId);
   const [filter, setFilter] = useState<"" | "income" | "expense">("");
@@ -681,6 +707,7 @@ export function Transactions({
                         {e.source === "agreement" && " · اتفاقية"}
                         {e.taxInvoice && " · فاتورة ضريبية"}
                         {e.assetId && " · مرفق"}
+                        {!!e.fromProfit && ` · منه ${sar(e.fromProfit / 100)} من الربح`}
                         {e.status === "cancelled" && " · ملغى، لا يُحتسب"}
                         {e.status === "pending" && " · معلّق"}
                       </span>
@@ -735,6 +762,9 @@ export function Transactions({
                             مرفق
                           </a>
                         )}
+                        {!!e.fromProfit && (
+                          <Badge tone="amber">منه {sar(e.fromProfit / 100)} من الربح</Badge>
+                        )}
                         {e.note && <span className="block text-xs text-muted">{e.note}</span>}
                       </td>
                       <td className="px-2 py-2.5">{label(e.cat)}</td>
@@ -773,6 +803,7 @@ export function Transactions({
           projectId={projectId}
           fin={fin}
           startTab={adding}
+          onSettings={onSettings}
         />
       )}
       {editing && (
@@ -782,6 +813,7 @@ export function Transactions({
           projectId={projectId}
           fin={fin}
           existing={editing}
+          onSettings={onSettings}
         />
       )}
     </Card>

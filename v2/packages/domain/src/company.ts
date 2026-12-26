@@ -104,13 +104,17 @@ export function retainedTotals(dists: DistributionLite[]) {
 }
 
 /**
- * Money that must stay in the bank: what active projects still need for execution. A
- * financially closed project needs nothing, even if its status was set back to active.
+ * «المحجوز للمشاريع»: money that must stay in the bank for the projects that may still spend.
+ * Every project counts until it is financially closed or cancelled (a finished one too: a late
+ * invoice may still come). A draft is not a project yet.
  */
+export const RESERVED_LABEL = "المحجوز للمشاريع";
+export const RESERVED_NOTE =
+  "مبلغ يبقى في الحساب لإكمال المشاريع التي لم تُقفل، فلا يُسحب ولا يُوزَّع. محسوب من «المتبقي للتنفيذ»، لا من رصيد البنك.";
 export const bankMinimum = (projects: ProjectProfitLite[]) =>
   r2(
     projects
-      .filter((p) => p.status === "active" && !p.closed)
+      .filter((p) => p.status !== "draft" && p.status !== "cancelled" && !p.closed)
       .reduce((s, p) => s + Math.max(0, p.remainingExec), 0),
   );
 

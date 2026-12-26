@@ -145,23 +145,25 @@ describe("FinanceStrip", () => {
 });
 
 describe("the three balances on the project page", () => {
-  it("shows what no entry covers under its own name, with its definition one tap away", async () => {
+  it("shows what is left to spend with its definition one tap away, and what no entry covers for review", async () => {
     const f = fixture();
     // 115,000 with VAT − (20,000 + 5,000) registered
     expect(f.summary.remaining).toBe(90_000);
     stubApi({ "GET /api/projects/p1/finance": () => f });
     await renderWithApp(<Page canEdit />);
-    const tile = (await screen.findByText(BALANCE_DEFS.unclassified.label)).closest(
-      "div",
-    ) as HTMLElement;
-    expect(tile).toHaveTextContent(/90,000/);
-    expect(screen.queryByText(BALANCE_DEFS.unclassified.note)).toBeNull();
+    expect(await screen.findByText(/للمراجعة ·/)).toHaveTextContent(/90,000/);
+    const tile = screen
+      .getAllByText(BALANCE_DEFS.exec.label)
+      .map((e) => e.closest("div") as HTMLElement)
+      .find((e) => !e.closest("li")) as HTMLElement;
+    expect(tile).toHaveTextContent(/78,500/);
+    expect(screen.queryByText(BALANCE_DEFS.exec.note)).toBeNull();
     const toggle = within(tile).getByRole("button", { name: /ما معنى/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(within(tile).getByRole("note")).toHaveTextContent(BALANCE_DEFS.unclassified.formula);
-    expect(within(tile).getByRole("note")).toHaveTextContent(BALANCE_DEFS.unclassified.note);
+    expect(within(tile).getByRole("note")).toHaveTextContent(BALANCE_DEFS.exec.formula);
+    expect(within(tile).getByRole("note")).toHaveTextContent(BALANCE_DEFS.exec.note);
   });
 
   it("an overrun execution budget is shown as a loss, not in green", async () => {
@@ -190,8 +192,9 @@ describe("the three balances on the project page", () => {
     ) as HTMLElement;
     expect(screen.queryByText(BALANCE_DEFS.exec.label)).toBeNull();
     // 115,000 − 11,500 execution fee (10% of gross) − 20,000 operating expenses (salaries)
-    expect(f.summary.remainingExec).toBe(83_500);
-    expect(row).toHaveTextContent(/83,500/);
+    // − 5,000 on a budget line
+    expect(f.summary.remainingExec).toBe(78_500);
+    expect(row).toHaveTextContent(/78,500/);
     await userEvent.click(within(row).getByRole("button", { name: /ما معنى/ }));
     expect(screen.getByRole("note")).toHaveTextContent(BUDGET_DIFF_NOTE);
   });
@@ -255,5 +258,69 @@ describe("FinanceStrip for projects brought from the current platform", () => {
     const figure = within(row).getByText(/1,500/);
     expect(figure).toHaveClass("text-danger-ink");
     expect(figure).not.toHaveClass("text-success-ink");
+  });
+});
+
+describe("an expense above «المتبقي للتنفيذ»", () => {
+  const add = async (over: object = {}) => {
+    const f = { ...fixture(), ...over };
+    const calls = stubApi({
+      "GET /api/projects/p1/finance": () => f,
+      "POST /api/projects/p1/finance/entries": () => f,
+    });
+    const onSettings = vi.fn();
+    await renderWithApp(
+      <Transactions
+        projectId="p1"
+        canEdit
+        adding="new"
+        setAdding={() => {}}
+        onSettings={onSettings}
+      />,
+    );
+    await userEvent.type(await screen.findByLabelText(/الوصف/), "تجهيزات");
+    const amount = screen.getByLabelText(/المبلغ/);
+    const save = async (riyals: string) => {
+      await userEvent.clear(amount);
+      await userEvent.type(amount, riyals);
+    };
+    const posted = async () => {
+      await userEvent.click(screen.getByRole("button", { name: "إضافة القيد" }));
+      await waitFor(() => expect(calls.some((c) => c.method === "POST")).toBe(true));
+      return calls.find((c) => c.method === "POST")?.body as Record<string, unknown>;
+    };
+    return { save, posted, onSettings };
+  };
+
+  it("warns only above it, never blocks, and leaves a note of the difference", async () => {
+    const { save, posted } = await add(); // 78,500 left
+    await save("78500");
+    expect(screen.queryByText(/يتجاوز/)).toBeNull();
+    await save("80000");
+    expect(screen.getByText(/يتجاوز/)).toHaveTextContent(/1,500/);
+    const body = await posted();
+    expect(body).toMatchObject({ amount: 80000, fromProfit: 0 });
+    expect(body.note).toMatch(/تجاوز.*1,500/);
+  });
+
+  it("can take the difference out of the profit", async () => {
+    const { save, posted } = await add();
+    await save("80000");
+    await userEvent.click(screen.getByRole("radio", { name: /من ربح المشروع/ }));
+    expect(await posted()).toMatchObject({ amount: 80000, fromProfit: 1500, note: "" });
+  });
+
+  it("can open the project settings after saving", async () => {
+    const { save, posted, onSettings } = await add();
+    await save("80000");
+    await userEvent.click(screen.getByRole("radio", { name: /إعدادات المشروع/ }));
+    await posted();
+    await waitFor(() => expect(onSettings).toHaveBeenCalled());
+  });
+
+  it("does not offer the profit to someone who may not see it", async () => {
+    const { save } = await add({ profitHidden: true });
+    await save("80000");
+    expect(screen.queryByRole("radio", { name: /من ربح المشروع/ })).toBeNull();
   });
 });

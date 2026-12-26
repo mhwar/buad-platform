@@ -688,7 +688,7 @@ struct ProjectDetailView: View {
         }
     }
 
-    /// «غير المصنّف من العقد»: once the contract is collected what is left of it must not float — it
+    /// «لم يُسجَّل له قيد بعد»: once the contract is collected what is left of it must not float — it
     /// becomes profit (an income entry «فائض المشروع») or an expense of the project.
     @ViewBuilder private func unclassified(_ f: ProjectFinance) -> some View {
         let gross = f.summary.grossTotal
@@ -696,7 +696,7 @@ struct ProjectDetailView: View {
         if canEditEntries, gross > 0, f.received >= gross - 50, left > 50 {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("غير المصنّف من العقد").font(.subheadline.weight(.semibold))
+                    Text("لم يُسجَّل له قيد بعد").font(.subheadline.weight(.semibold))
                     Spacer()
                     Text(Fmt.sar(left)).font(.subheadline.weight(.bold)).monospacedDigit()
                 }
@@ -849,13 +849,14 @@ struct ProjectDetailView: View {
         return VStack(spacing: 0) {
             Grid(horizontalSpacing: 1, verticalSpacing: 1) {
                 GridRow {
-                    tile("المصروف من العقد", Fmt.sar(s.totalDeductions),
+                    tile("المسجّل على العقد", Fmt.sar(s.totalDeductions),
                          sub: s.pendingExpenses > 0 ? "منه معلّق \(Fmt.sar(s.pendingExpenses))" : "\(Int((spent * 100).rounded()))% من العقد",
                          tone: s.pendingExpenses > 0 ? .warn : nil)
                     tile("صافي الربح", f.profitHidden ? "مخفي" : Fmt.sar(s.profit), tone: f.profitHidden ? nil : .ok)
                 }
                 GridRow {
-                    tile("غير المصنّف من العقد", Fmt.sar(s.remaining), sub: s.remaining < 0 ? "▲ تجاوز قيمة العقد" : nil, tone: s.remaining < 0 ? .bad : nil)
+                    tile(closed || status == "cancelled" ? "فرق الميزانية" : "المتبقي للتنفيذ", Fmt.sar(s.remainingExec),
+                         sub: s.remainingExec < 0 ? "▲ صُرف أكثر من المتاح" : nil, tone: s.remainingExec < 0 ? .bad : nil)
                     tile("هامش الربح", f.profitHidden ? "مخفي" : "\(Int(margin.rounded()))%",
                          tone: f.profitHidden ? nil : margin >= 20 ? .ok : margin >= 0 ? .warn : .bad)
                 }
@@ -908,7 +909,8 @@ struct ProjectDetailView: View {
         if s.cfAmt > 0 { money("رسوم إضافية", s.cfAmt, sign: "−") }
         Divider()
         money("المتاح للتنفيذ", s.available, sign: "=", strong: true)
-        money("المصاريف التشغيلية", s.opExpenses, sign: "−")
+        money("المصروفات المسجّلة", s.opExpenses, sign: "−")
+        if s.otherProfit > 0 { money("مسجّل أرباحاً غير الأتعاب", s.otherProfit, sign: "−") }
         Divider()
         // Financially closed (or cancelled): nothing more is needed for execution, so the same figure
         // is a budget difference, kept visible and possibly negative (domain execLabel).
