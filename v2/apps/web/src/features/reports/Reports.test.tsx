@@ -1,3 +1,4 @@
+import { BALANCE_DEFS, FIN_CLOSE_LABEL } from "@buad/domain";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -14,6 +15,13 @@ import { ExecutionReport } from "./ExecutionReport";
 import { PortfolioReport } from "./PortfolioReport";
 import { ReportsPage } from "./ReportsPage";
 import { REPORTS, visibleReports } from "./registry";
+
+// The Excel builder is replaced so a test can read the columns a report hands it.
+const exported = vi.hoisted(() => ({ table: vi.fn() }));
+vi.mock("../../lib/export", async (original) => ({
+  ...(await original<typeof import("../../lib/export")>()),
+  exportTable: exported.table,
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -134,6 +142,68 @@ describe("portfolio report", () => {
     expect(cards[2]).toHaveTextContent(
       /^الإجماليقيمة العقد\u200f?150,000\s.*المحصّل\u200f?25,000\s/,
     );
+  });
+
+  it("shows the financial close apart from the execution status, on screen and in Excel", async () => {
+    const project = (o: object) => ({
+      id: "p1",
+      number: "P1",
+      name: "أ",
+      status: "completed",
+      clientName: "ع",
+      contractTotal: 10_000_000,
+      received: 4_000_000,
+      late: false,
+      endDate: "",
+      nextDueDate: "",
+      ...o,
+    });
+    stubApi({
+      "GET /api/me": () => ({ ok: true, user: meUser("owner") }),
+      "GET /api/projects": () => ({
+        ok: true,
+        counts: {},
+        // both are «مكتمل»; only the first is financially closed
+        items: [
+          project({ closedAt: 1_700_000_000 }),
+          project({ id: "p2", number: "P2", name: "ب" }),
+        ],
+      }),
+    });
+    await open("/reports/portfolio", "/reports/portfolio", PortfolioReport);
+    await screen.findByText("المشاريع الجارية · 2 مشروع · مرتبة بالأقرب انتهاءً");
+    // Under the status, not a column of its own: the table still fits a laptop screen.
+    expect(screen.queryByRole("columnheader", { name: FIN_CLOSE_LABEL })).toBeNull();
+    const row = (name: string) =>
+      within(within(screen.getByRole("table")).getByText(name).closest("tr") as HTMLElement);
+    expect(row("أ").getByText("مقفل مالياً")).toBeInTheDocument();
+    expect(row("ب").getByText("غير مقفل")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /Excel/ }));
+    const [, columns, rows] = exported.table.mock.calls.at(-1) as [
+      string,
+      { header: string; value: (p: unknown) => unknown }[],
+      unknown[],
+    ];
+    const headers = columns.map((c) => c.header);
+    // the sheet people already reuse keeps its columns in place; the new one is last
+    expect(headers).toEqual([
+      "رقم المشروع",
+      "المشروع",
+      "العميل",
+      "الحالة",
+      "الانتهاء",
+      "متأخر",
+      "التنفيذ",
+      "قيمة العقد",
+      "المحصّل",
+      BALANCE_DEFS.owed.label,
+      "الدفعة القادمة",
+      FIN_CLOSE_LABEL,
+    ]);
+    expect(rows.map((r) => columns.at(-1)?.value(r))).toEqual(["مقفل مالياً", "غير مقفل"]);
+    // 100,000 − 40,000: the number itself is computed as before
+    expect(columns[9]?.value(rows[0])).toBe(60_000);
   });
 });
 

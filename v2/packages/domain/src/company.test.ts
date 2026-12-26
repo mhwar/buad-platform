@@ -64,7 +64,12 @@ describe("company finance (v1 «مالية المنصة»)", () => {
     expect(retainedTotals(dists)).toEqual({ ops: 0, dev: 1000, reserve: 200, total: 1200 });
   });
   it("keeps in the bank what active projects still need", () => {
-    expect(bankMinimum(projects)).toBe(4000);
+    expect(bankMinimum(projects)).toBe(4000); // the overspent one adds nothing, the draft is out
+    // A finished project still counts until it is closed; a cancelled one does not.
+    const one = (over: object) => [{ ...projects[0], ...over }] as typeof projects;
+    expect(bankMinimum(one({ status: "completed" }))).toBe(3000);
+    expect(bankMinimum(one({ status: "completed", closed: true }))).toBe(0);
+    expect(bankMinimum(one({ status: "cancelled" }))).toBe(0);
   });
   it("splits exactly to the halala when shares make 100%", () => {
     const parts = splitShares(100000, [

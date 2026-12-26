@@ -135,7 +135,8 @@ struct ContractPrepSheet: View {
             let v = ReceiptRules.riyals(f.v) ?? 0
             return f.type == "fixed" ? v : (f.base == "net" ? net : gross) * v / 100
         }
-        let available = gross - amount(exec) - (mktInternal ? 0 : amount(mkt)) - amount(cb) - amount(cf)
+        // As finCalc: marketing always comes off the execution budget; «داخلي» only adds it to profit.
+        let available = gross - amount(exec) - amount(mkt) - amount(cb) - amount(cf)
         return Section {
             HStack { Text("القيمة المتوقعة"); Spacer(); Text(Fmt.sar(Int((gross * 100).rounded()))).environment(\.layoutDirection, .leftToRight) }
             HStack {

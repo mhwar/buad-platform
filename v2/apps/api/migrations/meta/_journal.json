@@ -274,6 +274,13 @@
       "when": 1797303970334,
       "tag": "0038_rapid_wallop",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798253016349,
+      "tag": "0039_entry_from_profit",
+      "breakpoints": true
     }
   ]
 }

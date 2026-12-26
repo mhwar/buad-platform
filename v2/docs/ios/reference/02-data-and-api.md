@@ -512,6 +512,7 @@ Finance view: `{ctrl{contractNo,contractDate,contractValue(halalas),cvLocked,vat
 
 ### 5.6 Project close — `/api/projects/:projectId/close` [finance.edit]
 - GET `/` → closeCheck `{closed{at,by,note}|null, figures{gross,received,remaining,expenses,profit,realized,distributed,undistributed,unclassified}, vat{outputVat,inputVat,net,reserved,invoices,source:"invoices"|"receipts"}, warnings[{code,text,count?}]}`
+  - Added in 0.14.1 (additive; optional for clients, absent on older servers): `figures` + `available`, `opExpenses`, `remainingExec`, `pendingExpenses`, `pendingIncome`. Here `remaining` = «المتبقي على العميل» and `unclassified` = «غير المصنّف من العقد»; `remainingExec` is what becomes «فرق الميزانية» once closed. `warnings[].code` may also be `unregistered_items` («بنود في الاتفاقية لم تُسجَّل في مالية المشروع: …»); clients render unknown codes by their `text`.
 - POST `/` `{note}` → sets status=completed, closedAt/By/Note; 409 already_closed, project_external
 - POST `/reopen` `{reason* (3..500)}` → clears close fields; 409 not_closed
 
@@ -649,8 +650,11 @@ shapeQuote: `{id, number, requestId, clientId, productId, packageId, projectId, 
 - DELETE `/distributions/:id` → drafts only (409 completed_locked)
 
 ### 5.18 Finance overview — `/api/finance` RW(treasury.view, treasury.edit)
-- GET `/checks` → `{checks[{key,title,hint,rows[{label,detail,link}]}]}` keys: unapproved_receipts «استلامات غير معتمدة», over_contract «مُستلم أكثر من قيمة العقد», partners «حصص الشركاء» (≠100% or duplicates), vat_as_expense «ضريبة مسجّلة كمصروف مشروع», cf_undecided «بنود «الرسوم الإضافية» تنتظر تحديد نوعها», no_tax_invoice «مشتريات من 1,000 ر.س فأكثر بلا فاتورة ضريبية», drafts «مشاريع مسودة لا تُحسب في المالية»
+- GET `/checks` → `{checks[{key,title,hint,rows[{label,detail,link}]}]}` keys: unapproved_receipts «استلامات غير معتمدة», over_contract «مُستلم أكثر من قيمة العقد», partners «حصص الشركاء» (≠100% or duplicates), vat_as_expense «ضريبة مسجّلة كمصروف مشروع», cf_undecided «بنود «الرسوم الإضافية» تنتظر تحديد نوعها», no_tax_invoice «مشتريات من 1,000 ر.س فأكثر بلا فاتورة ضريبية», drafts «مشاريع مسودة لا تُحسب في المالية», archived_with_money «مشاريع مؤرشفة فيها حركة مالية (خارج كل الإجماليات)» (0.14.1; rendered generically like the others)
 - GET `/overview` ?from,to,client,status → `{period, totals{gross,profit,spent,income,remaining,margin%,projects,withoutFinance,pending,unregistered,received}, projects[], clients[{id,name,projects,gross,profit}], monthly[{month,expense,income}], categories[{label,amount}], obligations{pending[], unregistered[]}, quality}`
+  - **The three balances (0.14.1), never added together.** Names come from `packages/domain/src/balances.ts` (`BALANCE_DEFS`) and are the same on the web, in exports and in the app: `owed` «المتبقي على العميل» (plural «المتبقي على العملاء») = contract incl. VAT − approved receipts (0 for a draft or cancelled project, never negative); `exec` «المتبقي للتنفيذ» (plural «المتبقي للتنفيذ (المشاريع المفتوحة)») = execution budget (`available`) − operating expenses; `unclassified` «غير المصنّف من العقد» (plural «غير المصنّف من العقود») = contract incl. VAT − every registered entry. The old key `remaining` is kept and is the **unclassified** figure (it used to be shown as «المتبقي من العقود» and read as a collection balance; it is not one).
+  - **«الإقفال المالي» ≠ «مكتمل».** `status: completed` is the execution status; a project is financially closed («مقفل مالياً») when `closedAt` is set (`closed: true`). A closed or cancelled project needs nothing more for execution: its `exec` is reported as `budgetDiff` «فرق الميزانية» (kept visible, may be negative: «تجاوز ميزانية التنفيذ», else «لم يُصرف من ميزانية التنفيذ») and `execOpen` is 0, so `execOpen + budgetDiff = exec` and a closed project never adds to «المتبقي للتنفيذ» totals.
+  - New fields (all additive; nothing renamed or removed; the app decodes them as optional): `projects[]` + `unclassified` (same number as `remaining`), `closed`, `received`, `receivedInPeriod`, `owed`, `exec`, `execOpen`, `budgetDiff`, `pendingExpenses`. `totals` + `owed`, `execOpen`, `unclassified`, `budgetDiff`, `closedProjects`, `pendingIncome`, `periodExpense`, `periodIncome`. Each total is exactly the sum of its column over `projects[]`; `totals.received` = Σ `projects[].receivedInPeriod`; `totals.periodExpense` = Σ `monthly[].expense`. `totals.pending` now sums pending **expense** entries only, and `obligations.pending` lists expense entries only; pending income entries are in `obligations.pendingIncome` (same row shape) and `totals.pendingIncome`.
 - GET `/report` ?from,to → overview + `org{name,reg,tax,urls}`, `generatedAt` (printable)
 
 ### 5.19 VAT — `/api/finance/vat` RW(vat.view, vat.edit)
@@ -729,10 +733,12 @@ execIncomeReg = Σ income entries cat "exec" ; nonExecInc = totalIncome − exec
 mktShare = mktInternal ? mkt : 0
 profit = max(0, (execIncomeReg>0 ? execIncomeReg : execAmt) + profitMargins + nonExecInc + mktShare)
 available = grossTotal − execAmt − mkt − cb − cfAmt ; obligations = execAmt+mkt+cb+cfAmt
-opExpenses = Σ expenses in opCats ; remainingExec = available − opExpenses
-totalSpent = Σ expenses ; remainingFromGross = grossTotal − Σ all entries  (= "unclassified")
+opExpenses = Σ expenses in opCats ; remainingExec = available − opExpenses   (v1; the API overrides both, see below)
+totalSpent = Σ expenses ; remainingFromGross = grossTotal − Σ all entries  (= "unclassified" «غير المصنّف من العقد»; not what the client owes)
 missingItems: agreement items with amount>0 but no entry of that cat (Arabic names)
 ```
+Execution balance in the API (domain `executionSpent`, not v1): every live expense counts whatever its category, `opCats` is no longer read; an agreement item (exec, mkt, cashback, cf) counts only above its agreed amount; paid income outside the agreement («فائض المشروع») counts as `otherProfit`, pending income does not. `entries[].fromProfit` (halalas out, riyals in; expenses only, ≤ amount) is the part borne by the profit: it lowers `profit`, not `remainingExec`. `remainingExec = available − opExpenses − otherProfit`. Summary adds `otherProfit`, `fromProfit`, `pendingExpenses`, `pendingIncome`.
+
 Summary keys: cv, vatIncluded, vatPct, vatAmt, contractNet, grossTotal, execAmt, mkt, cb, cfAmt, budgetTotal, available, obligations, opExpenses, remainingExec, totalSpent, remainingFromGross, totalDeductions, opCats, defaultOpCats, totalExpenses, totalIncome, totalAllEntries, execIncomeReg, nonExecInc, profitMargins, profit, remaining, isInternalMkt, missingItems.
 
 ### 6.5 Finance entry rules
@@ -758,7 +764,8 @@ Summary keys: cv, vatIncluded, vatPct, vatAmt, contractNet, grossTotal, execAmt,
 - Return = output − input (negative = refundable). Valid supplier VAT no. regex `^3\d{13}3$`. Quarter due date = last day of month after the quarter (Q4 → 31 Jan next year). Filing freezes figures; status open → filed → paid.
 
 ### 6.8 Project close «إغلاق المشروع»
-- Needs finance.edit. Shows figures, VAT, warnings (remaining owed, unapproved receipts, pending entries, no sales invoice, invoices below receipts, purchases without invoice, cf undecided, VAT as expense) — warnings only, closing allowed.
+- Needs finance.edit. Shows figures, VAT, warnings (remaining owed, unapproved receipts, pending entries, no sales invoice, invoices below receipts, purchases without invoice, cf undecided, VAT as expense, agreement items not registered `unregistered_items`) — warnings only, closing allowed.
+- This is the financial close («الإقفال المالي»: «مقفل مالياً» / «غير مقفل»), a state of its own next to the execution status: a project can be «مكتمل» and not closed. Once closed, what is left of the execution budget is «فرق الميزانية», not «المتبقي للتنفيذ».
 - Close sets status completed + closed_at; entries, receipts, terms, schedule receive, invoices then locked (409 project_closed) until reopened with a reason (≥3 chars). External projects can't be closed.
 
 ### 6.9 Realized profit & distributions

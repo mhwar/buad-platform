@@ -1,4 +1,10 @@
-import { REVIEW_FLAG_HINT, REVIEW_FLAG_LABEL, REVIEW_FLAGS, type ReviewFlag } from "@buad/domain";
+import {
+  BALANCE_DEFS,
+  REVIEW_FLAG_HINT,
+  REVIEW_FLAG_LABEL,
+  REVIEW_FLAGS,
+  type ReviewFlag,
+} from "@buad/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, ChevronLeft, ChevronRight, Download, Wallet } from "lucide-react";
@@ -26,6 +32,13 @@ import { type ReviewItem, yearReviewQuery } from "./api";
 import { YearTargetCard } from "./YearTargetCard";
 
 type Show = "review" | ReviewFlag | "all";
+/**
+ * What `remaining` (contract − received) is on one project: owed by the client, except on a
+ * cancelled project, whose remainder the platform does not claim (the number stays as it is).
+ */
+const NOT_COLLECTED_CANCELLED = "غير محصَّل (ملغى)";
+const remainingLabel = (status: string) =>
+  status === "cancelled" ? NOT_COLLECTED_CANCELLED : BALANCE_DEFS.owed.label;
 const FLAG_TONE: Record<ReviewFlag, "red" | "amber" | "blue" | "gray"> = {
   closed_not_paid: "red",
   paid_not_closed: "blue",
@@ -102,12 +115,19 @@ export function YearReview({ year, onYear }: { year: number; onYear: (y: number)
                   { header: "قيمة العقد شاملة الضريبة", value: (r) => r.gross, money: true },
                   { header: "المستلم", value: (r) => r.received, money: true },
                   { header: `المستلم في ${year}`, value: (r) => r.receivedYear, money: true },
-                  { header: "المتبقي", value: (r) => r.remaining, money: true },
+                  {
+                    header: `${BALANCE_DEFS.owed.label} (الملغى: غير محصَّل)`,
+                    value: (r) => r.remaining,
+                    money: true,
+                  },
                   { header: "آخر استلام", value: (r) => r.lastReceipt },
                   {
                     header: "يحتاج مراجعة",
                     value: (r) => r.flags.map((f) => REVIEW_FLAG_LABEL[f]).join("، "),
                   },
+                  // Appended last: what the remainder of each row is, so the column can be
+                  // filtered before it is summed.
+                  { header: "صفة المتبقي", value: (r) => remainingLabel(r.status) },
                 ],
                 all,
                 "xlsx",
@@ -203,7 +223,7 @@ export function YearReview({ year, onYear }: { year: number; onYear: (y: number)
                     <Fig label={p.estimated ? "العقد (تقديري)" : "العقد"} value={sar(p.gross)} />
                     <Fig label="المستلم" value={sar(p.received)} />
                     <Fig
-                      label="المتبقي"
+                      label={remainingLabel(p.status)}
                       value={sar(p.remaining)}
                       strong={p.remaining > 0 && p.status === "completed"}
                     />

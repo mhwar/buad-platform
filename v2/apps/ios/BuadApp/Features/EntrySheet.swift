@@ -38,6 +38,8 @@ struct EntrySheet: View {
     @State private var margin = ""
     @State private var marginType = "pct"
     @State private var uploading = false
+    /// Expense above «المتبقي للتنفيذ»: take the difference out of the profit instead of leaving it open.
+    @State private var overFromProfit = false
     @State private var error: String?
     @State private var busy = false
     @State private var confirmDelete = false
@@ -46,7 +48,7 @@ struct EntrySheet: View {
 
     private var snapshot: String {
         [type, description, cat, cfKind, amount, Fmt.isoDay(date), status, note, String(hasInvoice), supplierName,
-         supplierVatNo, invoiceNo, Fmt.isoDay(invoiceDate), vatAmount, assetId, String(hasMargin), margin, marginType].joined(separator: "|")
+         supplierVatNo, invoiceNo, Fmt.isoDay(invoiceDate), vatAmount, assetId, String(hasMargin), margin, marginType, String(overFromProfit)].joined(separator: "|")
     }
 
     private static let builtIn = ["salary", "logistics", "materials", "other", "exec", "mkt", "cashback", "cf", "vat"]
@@ -166,6 +168,17 @@ struct EntrySheet: View {
                     TextField("ملاحظة", text: $note, axis: .vertical).lineLimit(2...5)
                 }
 
+                if overrun > 0 {
+                    Section {
+                        Label("هذا المصروف يتجاوز «المتبقي للتنفيذ» بمبلغ \(Fmt.sar(overrun))", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Buad.warningInk)
+                        if !finance.profitHidden && finance.summary.profit > 0 {
+                            Toggle("خصم الفرق من ربح المشروع", isOn: $overFromProfit)
+                        }
+                    } footer: {
+                        Text("المتبقي الآن \(Fmt.sar(finance.summary.remainingExec)). يمكن الحفظ، ويبقى التجاوز ظاهراً حتى تتم تسويته: من الربح، أو بتعديل إعدادات العقد.")
+                    }
+                }
 
                 Section {
                     Button { Task { await save() } } label: {
@@ -196,6 +209,19 @@ struct EntrySheet: View {
             }
             .onAppear(perform: start)
         }
+    }
+
+    /// As the website (domain execOverrun), for a category outside the agreement: how far this expense
+    /// goes above what is left. An agreed item is already taken out, so it is not judged here.
+    private var overrun: Int {
+        let agreed = ["exec", "mkt", "cashback", "cf"]
+        guard type == "expense", status != "cancelled", !agreed.contains(cat),
+              let riyals = ReceiptRules.riyals(amount), riyals > 0 else { return 0 }
+        var before = 0
+        if let e = existing, e.type == "expense", e.status != "cancelled", !agreed.contains(e.cat) { before = e.amount - e.fromProfit }
+        let more = Int((riyals * 100).rounded()) - (existing?.fromProfit ?? 0) - before
+        guard more > 0 else { return 0 }
+        return max(0, more - finance.summary.remainingExec)
     }
 
     private func start() {
@@ -248,6 +274,15 @@ struct EntrySheet: View {
             "profitMargin": (type == "expense" && hasMargin) ? (ReceiptRules.riyals(margin) ?? 0) : 0,
             "profitMarginType": marginType,
         ]
+        // Sent only when it changes something: absent leaves the entry's own as it is.
+        let over = overrun
+        if over > 0 {
+            if overFromProfit {
+                body["fromProfit"] = Double(min((existing?.fromProfit ?? 0) + over, halalas)) / 100
+            } else if note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                body["note"] = "تجاوز «المتبقي للتنفيذ» بمبلغ \(Fmt.sar(over))"
+            }
+        }
         // As EntryDialog: an object registers/updates the invoice, null removes it, absent leaves it.
         if type == "expense" && hasInvoice {
             var ti: [String: Any] = [

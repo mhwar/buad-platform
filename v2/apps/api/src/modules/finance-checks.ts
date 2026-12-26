@@ -5,7 +5,7 @@ import {
   projectReceipts,
   projects,
 } from "@buad/schema/db";
-import { and, eq, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, notInArray, sql } from "drizzle-orm";
 import type { Db } from "../auth/service";
 import { contractTotalSql, inFinance } from "./common";
 import { NOT_PURCHASES } from "./vat";
@@ -189,6 +189,47 @@ export async function financeChecks(db: Db, orgId: string): Promise<Check[]> {
     rows: drafts.map((p) => {
       const parts = [`العقد ${sar(Number(p.gross))}`];
       if (Number(p.received)) parts.push(`فيها استلامات ${sar(Number(p.received))}`);
+      if (Number(p.entries)) parts.push(`${Number(p.entries)} قيد`);
+      return {
+        label: `${p.number} · ${p.name}`,
+        detail: parts.join(" · "),
+        link: projectLink(p.id),
+      };
+    }),
+  });
+
+  // Archiving also takes a project out of every figure. Unlike a draft it is not on any list,
+  // so one that holds money is named here: its receipts and entries are in no total.
+  const archived = await db
+    .select({
+      id: projects.id,
+      number: projects.number,
+      name: projects.name,
+      gross: sql<number>`${contractTotalSql("projects")}`,
+      received: sql<number>`COALESCE((SELECT SUM(r.amount_halalas) FROM project_receipts r
+        WHERE r.project_id = projects.id), 0)`,
+      entries: sql<number>`(SELECT COUNT(*) FROM finance_entries e
+        WHERE e.project_id = projects.id AND e.status <> 'cancelled')`,
+    })
+    .from(projects)
+    .where(
+      and(
+        eq(projects.orgId, orgId),
+        isNotNull(projects.archivedAt),
+        eq(projects.external, false),
+        ne(projects.status, "draft"),
+        sql`(EXISTS (SELECT 1 FROM project_receipts r WHERE r.project_id = projects.id)
+          OR EXISTS (SELECT 1 FROM finance_entries e
+            WHERE e.project_id = projects.id AND e.status <> 'cancelled'))`,
+      ),
+    );
+  checks.push({
+    key: "archived_with_money",
+    title: "مشاريع مؤرشفة فيها حركة مالية (خارج كل الإجماليات)",
+    hint: "المشروع المؤرشف لا يدخل في أي رقم مالي، ومنها ما استُلم منه وما صُرف عليه في فترات سابقة. استعيدوه من الأرشيف إن كانت أرقامه تخص الشركة.",
+    rows: archived.map((p) => {
+      const parts = [`العقد ${sar(Number(p.gross))}`];
+      if (Number(p.received)) parts.push(`فيه استلامات ${sar(Number(p.received))}`);
       if (Number(p.entries)) parts.push(`${Number(p.entries)} قيد`);
       return {
         label: `${p.number} · ${p.name}`,

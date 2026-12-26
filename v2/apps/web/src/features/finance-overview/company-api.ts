@@ -32,6 +32,7 @@ export type CompanyOverview = {
     status: string;
     profit: number;
     remainingExec: number;
+    closed?: boolean;
     date: string;
     earning: boolean;
   }[];

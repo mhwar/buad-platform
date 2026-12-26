@@ -146,6 +146,9 @@ export const receivablesApp = new Hono<Env>()
       const db = c.get("db");
       const p = await loadVisible(db, me, c.req.param("projectId"));
       if (!p) return c.json({ ok: false, error: "not_found" }, 404);
+      // A closed project's instalments are part of its locked money records (reopen first).
+      const locked = moneyLock(p);
+      if (locked) return c.json({ ok: false, error: locked }, 409);
       const v = c.req.valid("json");
       const id = newId("psc");
       await db.insert(paymentSchedule).values({
@@ -165,8 +168,10 @@ export const receivablesApp = new Hono<Env>()
     const me = c.get("user");
     const db = c.get("db");
     const r = await line(db, me.orgId, c.req.param("id"));
-    if (!r || !(await loadVisible(db, me, r.projectId)))
-      return c.json({ ok: false, error: "not_found" }, 404);
+    const p = r ? await loadVisible(db, me, r.projectId) : null;
+    if (!r || !p) return c.json({ ok: false, error: "not_found" }, 404);
+    const locked = moneyLock(p);
+    if (locked) return c.json({ ok: false, error: locked }, 409);
     if (r.status === "received") return c.json({ ok: false, error: "already_received" }, 409);
     const { amount, ...rest } = c.req.valid("json");
     await db
@@ -180,8 +185,10 @@ export const receivablesApp = new Hono<Env>()
     const me = c.get("user");
     const db = c.get("db");
     const r = await line(db, me.orgId, c.req.param("id"));
-    if (!r || !(await loadVisible(db, me, r.projectId)))
-      return c.json({ ok: false, error: "not_found" }, 404);
+    const p = r ? await loadVisible(db, me, r.projectId) : null;
+    if (!r || !p) return c.json({ ok: false, error: "not_found" }, 404);
+    const locked = moneyLock(p);
+    if (locked) return c.json({ ok: false, error: locked }, 409);
     if (r.status === "received") return c.json({ ok: false, error: "already_received" }, 409);
     await db.delete(paymentSchedule).where(eq(paymentSchedule.id, r.id));
     return c.json({ ok: true });

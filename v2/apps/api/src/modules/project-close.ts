@@ -103,6 +103,12 @@ export async function closeCheck(db: Db, project: typeof projects.$inferSelect) 
     "سداد ضريبة مسجّل كمصروف مشروع.",
     live.filter((e) => e.cat === "vat").length,
   );
+  // Agreed items the contract defines but finance never registered: the profit is an estimate.
+  add(
+    "unregistered_items",
+    `بنود في الاتفاقية لم تُسجَّل في مالية المشروع: ${s.missingItems.join("، ")}.`,
+    s.missingItems.length,
+  );
 
   const pending = await db
     .select({ amount: paymentSchedule.amount })
@@ -125,6 +131,14 @@ export async function closeCheck(db: Db, project: typeof projects.$inferSelect) 
       undistributed: r2(realized - distributed),
       unclassified: r2(s.remainingFromGross),
       unapproved: r2(unapproved.reduce((a, r) => a + r.amount / 100, 0)),
+      // The execution budget and what is left of it: after the close this is the project's
+      // «فرق الميزانية» (negative = spent above the budget). Shown, never changed, by closing.
+      available: r2(s.available),
+      opExpenses: r2(s.opExpenses),
+      remainingExec: r2(s.remainingExec),
+      // Registered but not paid yet (already inside the figures above), by amount.
+      pendingExpenses: r2(s.pendingExpenses),
+      pendingIncome: r2(s.pendingIncome),
     },
     /** Client instalments still waiting to be received. */
     instalments: {
@@ -272,6 +286,20 @@ export const projectCloseApp = new Hono<Env>()
       ]);
       c.set("auditChanges", [
         { field: "closed", label: "الإغلاق", before: "مفتوح", after: "مغلق" },
+        // Closing also sets the execution status: say so in the log, with the note given.
+        ...(status !== project.status
+          ? [
+              {
+                field: "status",
+                label: "حالة التنفيذ",
+                before: PROJECT_STATUS_LABELS[project.status],
+                after: PROJECT_STATUS_LABELS[status],
+              },
+            ]
+          : []),
+        ...(body.note
+          ? [{ field: "closeNote", label: "ملاحظة الإغلاق", before: "—", after: body.note }]
+          : []),
         ...settle.changes,
       ]);
       return c.json({ ok: true, ...(await closeCheck(db, { ...project, closedAt: t })) });
@@ -332,6 +360,17 @@ export const projectCloseApp = new Hono<Env>()
           before: "مغلق",
           after: c.req.valid("json").reason,
         },
+        // The close note is cleared with the reopen: keep what it said in the log.
+        ...(project.closeNote
+          ? [
+              {
+                field: "closeNote",
+                label: "ملاحظة الإغلاق السابقة",
+                before: project.closeNote,
+                after: "—",
+              },
+            ]
+          : []),
       ]);
       return c.json({ ok: true });
     },

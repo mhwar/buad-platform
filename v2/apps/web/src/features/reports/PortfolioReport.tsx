@@ -1,3 +1,4 @@
+import { BALANCE_DEFS, FIN_CLOSE_LABEL, finCloseLabel } from "@buad/domain";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -65,7 +66,7 @@ export function PortfolioReport() {
                 width: 16,
               },
               {
-                header: "المتبقي على العميل",
+                header: BALANCE_DEFS.owed.label,
                 value: (p: ProjectListItem) =>
                   Math.max(0, p.contractTotal - (p.received ?? 0)) / 100,
                 money: true,
@@ -74,6 +75,8 @@ export function PortfolioReport() {
               { header: "الدفعة القادمة", value: (p: ProjectListItem) => p.nextDueDate ?? "" },
             ]
           : []),
+        // Appended last (the sheet is reused): «مكتمل» is the work, the financial close is apart.
+        { header: FIN_CLOSE_LABEL, value: (p) => finCloseLabel(!!p.closedAt) },
       ],
       items,
       "xlsx",
@@ -144,6 +147,7 @@ export function PortfolioReport() {
                   p.late,
                 ],
                 ["التنفيذ", w === null ? "—" : pct(w)],
+                [FIN_CLOSE_LABEL, finCloseLabel(!!p.closedAt)],
                 ["قيمة العقد", `${money(p.contractTotal)}${p.estimated ? " تقديري" : ""}`],
                 ...(money_
                   ? ([
@@ -210,6 +214,10 @@ export function PortfolioReport() {
                     <Badge tone={STATUS_TONE[p.status]}>
                       {label(PROJECT_STATUS_LABELS, p.status)}
                     </Badge>
+                    {/* The financial close is not the work's status: named apart, in the same cell. */}
+                    <span className="mt-1 block text-xs whitespace-nowrap text-muted">
+                      {finCloseLabel(!!p.closedAt)}
+                    </span>
                   </td>
                   <td
                     className={`p-3 whitespace-nowrap ${p.late ? "font-semibold text-danger-ink" : ""}`}

@@ -1,3 +1,4 @@
+import { BALANCE_DEFS } from "@buad/domain";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -93,6 +94,30 @@ describe("YearReview", () => {
     await waitFor(() =>
       expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ status: "completed" }),
     );
+  });
+
+  it("names what is left: owed by the client, or not collected on a cancelled project", async () => {
+    stubApi({
+      ...routes(),
+      "GET /api/finance/year-review": () => ({
+        ...review,
+        items: [
+          item({}),
+          item({ id: "p4", name: "مشروع ملغى", status: "cancelled", remaining: 40000, flags: [] }),
+        ],
+      }),
+    });
+    await renderWithApp(<YearReview year={2026} onYear={() => {}} />);
+    await userEvent.click(await screen.findByRole("tab", { name: /الكل \(2\)/ }));
+    const card = (name: string) => within(screen.getByText(name).closest("li") as HTMLElement);
+    expect(card("ملتقى الشباب").getByText(BALANCE_DEFS.owed.label).parentElement).toHaveTextContent(
+      /65,000/,
+    );
+    // the remainder of a cancelled project is not claimed: same number, another name
+    const cancelled = card("مشروع ملغى");
+    expect(cancelled.queryByText(BALANCE_DEFS.owed.label)).toBeNull();
+    expect(cancelled.getByText("غير محصَّل (ملغى)").parentElement).toHaveTextContent(/40,000/);
+    expect(screen.queryByText("المتبقي")).toBeNull();
   });
 
   it("lets people without finance edit only read", async () => {

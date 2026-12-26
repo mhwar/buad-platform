@@ -94,7 +94,7 @@ export function QuarterCentre({
           r.closed && <Stamp kind="closed">مغلق · جاهز للتوزيع</Stamp>
         )}
         {(r.unclassified ?? 0) > 0.5 && r.status === "completed" && (
-          <Badge tone="amber">غير مصنّف {sar(r.unclassified ?? 0)}</Badge>
+          <Badge tone="amber">بلا قيد {sar(r.unclassified ?? 0)}</Badge>
         )}
         {r.flags
           .filter((f) => f !== "no_receipts")

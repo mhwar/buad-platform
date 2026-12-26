@@ -204,6 +204,9 @@ describe("finance: entries, budget, categories, agreement", () => {
     });
     expect(r.body.summary).toEqual({
       ...JSON.parse(JSON.stringify(v1)),
+      // Ours beside v1's: nothing here is outside the agreement or charged to the profit.
+      otherProfit: 0,
+      fromProfit: 0,
       pendingExpenses: 0,
       pendingIncome: 0,
     });
@@ -328,7 +331,7 @@ describe("finance: entries, budget, categories, agreement", () => {
     expect((await call("adm", "DELETE", `${F()}/categories/${c.body.id}`)).status).toBe(200);
   });
 
-  it("op categories decide operating expenses like v1", async () => {
+  it("an expense lowers the execution balance whatever its category, and can be charged to the profit", async () => {
     const c = await call("adm", "POST", `${F()}/categories`, { label: "سفر" });
     await call("adm", "POST", `${F()}/entries`, {
       description: "تذاكر",
@@ -336,12 +339,25 @@ describe("finance: entries, budget, categories, agreement", () => {
       cat: c.body.id,
       amount: 700,
     });
-    expect((await call("adm", "GET", F())).body.summary.opExpenses).toBe(0);
-    const r = await call("adm", "PATCH", `${F()}/ctrl`, {
-      version: 0,
-      opCats: ["salary", c.body.id],
+    const before = (await call("adm", "GET", F())).body.summary;
+    expect(before.opExpenses).toBe(700);
+    expect(before.remainingExec).toBe(before.available - 700);
+    // 300 of a 1,000 expense borne by the company.
+    const add = await call("adm", "POST", `${F()}/entries`, {
+      description: "تذكرة إضافية",
+      type: "expense",
+      cat: c.body.id,
+      amount: 1000,
+      fromProfit: 300,
     });
-    expect(r.body.summary.opExpenses).toBe(700);
+    expect(add.body.summary).toMatchObject({ opExpenses: 1400, fromProfit: 300 });
+    expect(add.body.summary.profit).toBeCloseTo(before.profit - 300);
+    // Never above the expense, and an older app that does not send it leaves it alone.
+    const url = `${F()}/entries/${add.body.id}`;
+    const keep = await call("adm", "PATCH", url, { note: "x" });
+    expect(keep.body.summary.fromProfit).toBe(300);
+    const less = await call("adm", "PATCH", url, { amount: 200 });
+    expect(less.body.summary).toMatchObject({ fromProfit: 200, opExpenses: 700 });
   });
 });
 

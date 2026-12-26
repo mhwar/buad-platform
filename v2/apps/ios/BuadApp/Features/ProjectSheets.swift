@@ -529,7 +529,7 @@ struct ContractSettingsSheet: View {
                 }
                 feeSection("أتعاب التنفيذ", $exec, footer: "تُحسب من العقد وتدخل دخلاً للشركة.")
                 feeSection("التسويق", $mkt, footer: nil)
-                Section { Toggle("التسويق داخلي (لا يُخصم من المتاح للتنفيذ)", isOn: $mktInternal) }
+                Section { Toggle("التسويق داخلي (يُضاف للأرباح)", isOn: $mktInternal) }
                 feeSection("كاش باك", $cb, footer: nil)
                 feeSection("رسوم إضافية", $cf, footer: "كرسوم المنصات والتحويلات.")
             }

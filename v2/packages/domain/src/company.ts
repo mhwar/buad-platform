@@ -19,6 +19,8 @@ export type ProjectProfitLite = {
   remainingExec: number;
   /** The project's date in time (received → contract → start → first entry). */
   date?: string;
+  /** Financially closed: needs nothing more for execution, whatever its status says. */
+  closed?: boolean;
 };
 export type DistributionLite = {
   status: "draft" | "completed";
@@ -101,13 +103,21 @@ export function retainedTotals(dists: DistributionLite[]) {
   };
 }
 
-/** Money that must stay in the bank: what active projects still need for execution. */
+/**
+ * «المحجوز للمشاريع»: money that must stay in the bank for the projects that may still spend.
+ * Every project counts until it is financially closed or cancelled (a finished one too: a late
+ * invoice may still come). A draft is not a project yet.
+ */
+export const RESERVED_LABEL = "المحجوز للمشاريع";
+export const RESERVED_NOTE =
+  "مبلغ يبقى في الحساب لإكمال المشاريع التي لم تُقفل، فلا يُسحب ولا يُوزَّع. محسوب من «المتبقي للتنفيذ»، لا من رصيد البنك.";
+/** One project's part of it, so the list under the figure adds up to it. */
+export const reservedFor = (p: Pick<ProjectProfitLite, "status" | "closed" | "remainingExec">) =>
+  p.status !== "draft" && p.status !== "cancelled" && !p.closed
+    ? r2(Math.max(0, p.remainingExec))
+    : 0;
 export const bankMinimum = (projects: ProjectProfitLite[]) =>
-  r2(
-    projects
-      .filter((p) => p.status === "active")
-      .reduce((s, p) => s + Math.max(0, p.remainingExec), 0),
-  );
+  r2(projects.reduce((s, p) => s + reservedFor(p), 0));
 
 /**
  * Splits a distributed amount (halalas) by partner share. When the shares make exactly

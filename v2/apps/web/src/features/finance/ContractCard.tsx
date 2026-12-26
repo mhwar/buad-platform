@@ -1,3 +1,4 @@
+import { BALANCE_DEFS } from "@buad/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, FileSignature } from "lucide-react";
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { scheduleQuery } from "../receivables/api";
 import { ScheduleCard } from "../receivables/ScheduleCard";
 import { type Finance, financeApi, financeKey, financeQuery } from "./api";
 import { EntryDialog } from "./EntryDialog";
-import { ContractSummary } from "./FinanceTab";
+import { ContractSummary, useBalanceDef } from "./FinanceTab";
 import { ReceiptsCard } from "./Receipts";
 import { SalesInvoices } from "./SalesInvoices";
 
@@ -25,10 +26,13 @@ export function ContractCard({
   projectId,
   canEdit,
   onSettings,
+  execSettled = false,
 }: {
   projectId: string;
   canEdit: boolean;
   onSettings: () => void;
+  /** Financially closed or cancelled: the execution balance is shown as «فرق الميزانية». */
+  execSettled?: boolean;
 }) {
   const f = useQuery(financeQuery(projectId));
   const sched = useQuery(scheduleQuery(projectId));
@@ -43,6 +47,7 @@ export function ContractCard({
   const vatView = can("vat.view");
   const vatEdit = can("vat.edit");
   const invoices = useQuery({ ...invoicesQuery(projectId), enabled: vatView });
+  const owed = useBalanceDef("owed");
   if (!f.data) return null;
   const gross = f.data.summary.grossTotal;
   const received = f.data.received;
@@ -72,7 +77,9 @@ export function ContractCard({
         </div>
         <p className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>
-            المتبقي على العميل: <b className="tabular-nums">{sar(Math.max(0, gross - received))}</b>
+            {BALANCE_DEFS.owed.label}:{" "}
+            <b className="tabular-nums">{sar(Math.max(0, gross - received))}</b>
+            {owed.toggle}
           </span>
           {next && (
             <Badge tone={late ? "red" : "blue"}>
@@ -81,6 +88,7 @@ export function ContractCard({
             </Badge>
           )}
         </p>
+        {owed.panel}
       </div>
       <Unclassified
         projectId={projectId}
@@ -111,7 +119,13 @@ export function ContractCard({
         ]}
       />
       <div className={cx(shown !== "summary" && "hidden")}>
-        <ContractSummary projectId={projectId} canEdit={canEdit} onSettings={onSettings} embedded />
+        <ContractSummary
+          projectId={projectId}
+          canEdit={canEdit}
+          onSettings={onSettings}
+          embedded
+          execSettled={execSettled}
+        />
       </div>
       {shown === "receipts" && <ReceiptsCard projectId={projectId} canEdit={canEdit} embedded />}
       {shown === "invoices" && <SalesInvoices projectId={projectId} canEdit={canEdit && vatEdit} />}
@@ -121,7 +135,7 @@ export function ContractCard({
 }
 
 /**
- * «غير مصنّف»: what is left of the contract after every entry (gross − all entries). Once the
+ * «لم يُسجَّل له قيد بعد»: what is left of the contract after every entry (gross − all entries). Once the
  * contract is collected it must not stay floating: it becomes profit (an income entry «فائض
  * المشروع») or a project expense. Before that it is only shown, since costs are still coming.
  */
@@ -171,11 +185,11 @@ function Unclassified({
   };
   return (
     <section
-      aria-label="مبلغ غير مصنّف"
+      aria-label="مبلغ بلا قيد"
       className="rounded-xl border border-warning-line bg-warning-soft p-3 text-sm"
     >
       <p className="flex flex-wrap items-center justify-between gap-2">
-        <span>غير مصنّف من العقد</span>
+        <span>{BALANCE_DEFS.unclassified.label}</span>
         <b className="tabular-nums">{sar(amount)}</b>
       </p>
       <p className="mt-1 text-xs text-muted">

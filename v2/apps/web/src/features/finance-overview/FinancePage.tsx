@@ -1,3 +1,12 @@
+import {
+  BALANCE_DEFS,
+  BUDGET_DIFF_LABEL,
+  BUDGET_DIFF_NOTE,
+  execLabel,
+  FIN_CLOSE_LABEL,
+  finCloseLabel,
+  HEADLINE_BALANCES,
+} from "@buad/domain";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import {
@@ -28,6 +37,7 @@ import {
   Pills,
   Segmented,
   Select,
+  Stamp,
 } from "../../components/ui";
 import { day, pct, sar } from "../../lib/format";
 import { financeApi } from "../finance/api";
@@ -44,9 +54,20 @@ import {
   resolvePeriod,
 } from "./api";
 import { downloadArchive } from "./archive";
+import { BalanceTile } from "./BalanceTile";
 import { CompanyTab } from "./CompanyTab";
 import { MonthlyBars, RankBars } from "./charts";
 import { FinanceChecks } from "./FinanceChecks";
+import {
+  BUDGET_DIFF_SECTION,
+  budgetDiffRows,
+  hasPeriod,
+  isSettled,
+  LIFETIME_NOTE,
+  PENDING_INCOME_LABEL,
+  PERIOD_EXPENSE_LABEL,
+  unclassifiedOf,
+} from "./overview-figures";
 import { PartnersTab } from "./PartnersTab";
 import { PeriodPicker } from "./PeriodPicker";
 import { QuarterCentre } from "./QuarterCentre";
@@ -280,7 +301,7 @@ function ProfitTab({
   );
 }
 
-function Dashboard({
+export function Dashboard({
   data,
   prev,
   prevLabel,
@@ -295,10 +316,19 @@ function Dashboard({
 }) {
   const t = data.totals;
   const obligations = data.obligations.pending.length + data.obligations.unregistered.length;
+  // Expected in, so listed apart and never added to the obligations.
+  const pendingIncome = data.obligations.pendingIncome ?? [];
+  const diffs = budgetDiffRows(data.projects);
+  const settledCount = data.projects.filter(isSettled).length;
+  // The period of the figures on screen (the response's own, not the one being loaded).
+  const inPeriod = hasPeriod(data.period ?? {});
+  const execOpen = t.execOpen ?? 0;
+  const unclassified = t.unclassified ?? t.remaining ?? 0;
   return (
     <div className="space-y-6">
       {data.quality.length > 0 && <QualityCard items={data.quality} />}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Eight tiles: full rows in two columns and in four. */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Tile
           title="قيمة العقود (شامل الضريبة)"
           value={sar(t.gross)}
@@ -321,31 +351,65 @@ function Dashboard({
         <Tile
           title="المصروفات"
           value={sar(t.spent)}
+          sub={inPeriod ? "مصروفات المشاريع المدرجة لكامل عمرها" : undefined}
           delta={
             prev && { now: t.spent, prev: prev.totals.spent, label: prevLabel, lowerIsBetter: true }
           }
         />
-        <Tile
-          title="المتبقي من العقود"
-          value={sar(t.remaining)}
-          tone={t.remaining < 0 ? "bad" : undefined}
+        {/* What is left to receive and what is left to spend: never added. The third is under review. */}
+        <BalanceTile
+          title={BALANCE_DEFS.owed.plural}
+          value={sar(t.owed ?? 0)}
+          sub="رصيد تحصيل: ما لم يُستلم بعد من العقود"
+          formula={BALANCE_DEFS.owed.formula}
+          note={BALANCE_DEFS.owed.note}
+        />
+        <BalanceTile
+          title={BALANCE_DEFS.exec.plural}
+          value={sar(execOpen)}
+          sub={
+            settledCount
+              ? `رصيد ميزانية التنفيذ · لا يشمل ${settledCount} مشروع مقفل أو ملغى`
+              : "رصيد ميزانية التنفيذ"
+          }
+          tone={execOpen < 0 ? "bad" : undefined}
+          formula={BALANCE_DEFS.exec.formula}
+          note={BALANCE_DEFS.exec.note}
         />
         <Tile
           title="التزامات قائمة"
           value={sar(t.pending + t.unregistered)}
-          sub={`${obligations} بند`}
+          sub={`${obligations} بند: مصروفات لم تُدفع وبنود اتفاقية غير مسجّلة`}
           tone={obligations ? "warn" : undefined}
         />
+        <Tile
+          title={PENDING_INCOME_LABEL}
+          value={sar(t.pendingIncome ?? 0)}
+          sub="لنا ولم يصل بعد · لا يدخل في الالتزامات"
+        />
       </div>
+      {inPeriod && <p className="text-xs text-muted">{LIFETIME_NOTE}</p>}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <h2 className="mb-3 font-semibold">الحركة الشهرية</h2>
           <MonthlyBars data={data.monthly} />
+          {inPeriod && (
+            <p className="mt-3 text-xs text-muted">
+              {PERIOD_EXPENSE_LABEL}: <b className="text-ink">{sar(t.periodExpense ?? 0)}</b> · دخل
+              قيود الفترة: <b className="text-ink">{sar(t.periodIncome ?? 0)}</b>
+            </p>
+          )}
         </Card>
         <Card>
           <h2 className="mb-3 font-semibold">المصروفات حسب التصنيف</h2>
           <RankBars data={data.categories.slice(0, 8)} color="var(--color-series-2)" />
+          {inPeriod && (
+            <p className="mt-3 text-xs text-muted">
+              {PERIOD_EXPENSE_LABEL}: <b className="text-ink">{sar(t.periodExpense ?? 0)}</b>
+              {data.categories.length > 8 && ` · تُعرض أعلى 8 تصنيفات من ${data.categories.length}`}
+            </p>
+          )}
         </Card>
       </div>
 
@@ -354,12 +418,15 @@ function Dashboard({
           <h2 className="font-semibold">ربحية المشاريع</h2>
           <p className="text-xs text-muted">رتّب بالنقر على رأس العمود</p>
         </div>
+        <BalanceLegend />
         <div className="mt-4">
           <DataTable
             caption="ربحية المشاريع"
             rows={data.projects}
             initialSort={{ key: "profit", dir: "desc" }}
             rowKey={(p) => p.id}
+            // On a phone: contract, profit, margin, then the two balances.
+            cardFields={5}
             columns={[
               {
                 key: "name",
@@ -372,6 +439,13 @@ function Dashboard({
                     <span className="block text-xs text-muted">
                       <span dir="ltr">{p.number}</span> · {p.clientName} ·{" "}
                       {label(PROJECT_STATUS_LABELS, p.status)}
+                      {/* Execution status and financial close, side by side: two different things. */}
+                      {" · "}
+                      {p.closed ? (
+                        <Stamp kind="closed">{finCloseLabel(true)}</Stamp>
+                      ) : (
+                        <span title={FIN_CLOSE_LABEL}>{finCloseLabel(false)}</span>
+                      )}
                       {!p.hasFinance && <span className="text-warning-ink"> · بلا مالية</span>}
                     </span>
                   </>
@@ -407,21 +481,65 @@ function Dashboard({
                 cell: (p) => pct(p.margin),
               },
               {
-                key: "remaining",
-                header: "المتبقي",
+                key: "owed",
+                header: BALANCE_DEFS.owed.label,
                 numeric: true,
-                sort: (p) => p.remaining,
-                hideOnCard: true,
-                cell: (p) => (
-                  <span className={p.remaining < 0 ? "text-danger-ink" : ""}>
-                    {sar(p.remaining)}
-                  </span>
-                ),
+                sort: (p) => p.owed ?? 0,
+                cell: (p) => sar(p.owed ?? 0),
+              },
+              {
+                key: "exec",
+                header: BALANCE_DEFS.exec.label,
+                numeric: true,
+                sort: (p) => p.execOpen ?? 0,
+                // A closed or cancelled project needs nothing more: its difference is listed below.
+                cell: (p) =>
+                  isSettled(p) ? (
+                    <span className="text-muted" title={BUDGET_DIFF_NOTE}>
+                      —
+                    </span>
+                  ) : (
+                    <span className={(p.execOpen ?? 0) < 0 ? "text-danger-ink" : ""}>
+                      {sar(p.execOpen ?? 0)}
+                    </span>
+                  ),
               },
             ]}
           />
         </div>
       </Card>
+
+      <ReviewOnly projects={data.projects} total={unclassified} />
+
+      {diffs.length > 0 && (
+        <Card>
+          <h2 className="mb-1 font-semibold">{BUDGET_DIFF_SECTION}</h2>
+          <p className="mb-4 text-xs text-muted">{BUDGET_DIFF_NOTE}</p>
+          <ul className="divide-y rounded-lg border text-sm">
+            {diffs.map((p) => (
+              <li key={p.id} className="flex items-center gap-3 p-3">
+                <span className="min-w-0 flex-1">
+                  <FinanceLink id={p.id} name={p.name} />
+                  <span className="block text-xs text-muted">
+                    {label(PROJECT_STATUS_LABELS, p.status)} · {finCloseLabel(!!p.closed)} ·{" "}
+                    {execLabel(true, p.budgetDiff)}
+                  </span>
+                </span>
+                {/* Negative = spent above the execution budget. */}
+                <span
+                  className={`font-semibold tabular-nums ${p.budgetDiff < 0 ? "text-warning-ink" : ""}`}
+                >
+                  {sar(p.budgetDiff)}
+                </span>
+              </li>
+            ))}
+            <li className="flex items-center justify-between gap-3 bg-canvas/60 p-3 font-semibold">
+              <span>الإجمالي</span>
+              <span className="tabular-nums">{sar(t.budgetDiff ?? 0)}</span>
+            </li>
+          </ul>
+        </Card>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-3">
         <Card>
@@ -433,7 +551,8 @@ function Dashboard({
         <Card className="xl:col-span-2">
           <h2 className="mb-1 font-semibold">الالتزامات والمستحقات</h2>
           <p className="mb-4 text-xs text-muted">
-            قيود معلّقة لم تُدفع، وبنود في الاتفاقية لم تُسجَّل في مالية مشروعها بعد.
+            مصروفات معلّقة لم تُدفع، وبنود في الاتفاقية لم تُسجَّل في مالية مشروعها بعد (ومنها أتعاب
+            التنفيذ، وهي للجهة نفسها لا لطرف آخر).
           </p>
           {obligations === 0 ? (
             <p className="py-6 text-center text-sm text-muted">لا التزامات قائمة ✓</p>
@@ -462,9 +581,103 @@ function Dashboard({
               ))}
             </ul>
           )}
+          {pendingIncome.length > 0 && (
+            <section aria-labelledby="pending-income" className="mt-5">
+              <h3 id="pending-income" className="mb-1 text-sm font-semibold">
+                {PENDING_INCOME_LABEL}
+              </h3>
+              <p className="mb-2 text-xs text-muted">
+                قيود دخل معلّقة: مال متوقَّع دخوله، فلا يُجمع مع الالتزامات.
+              </p>
+              <ul className="divide-y rounded-lg border text-sm">
+                {pendingIncome.map((p, i) => (
+                  <li key={i} className="flex items-center gap-3 p-3">
+                    <Badge tone="blue">دخل معلّق</Badge>
+                    <span className="min-w-0 flex-1">
+                      {p.description} · <FinanceLink id={p.projectId} name={p.projectName} />
+                      <span className="block text-xs text-muted">{day(p.date)}</span>
+                    </span>
+                    <span className="font-semibold">{sar(p.amount)}</span>
+                  </li>
+                ))}
+                <li className="flex items-center justify-between gap-3 bg-canvas/60 p-3 font-semibold">
+                  <span>الإجمالي</span>
+                  <span className="tabular-nums">{sar(t.pendingIncome ?? 0)}</span>
+                </li>
+              </ul>
+            </section>
+          )}
         </Card>
       </div>
     </div>
+  );
+}
+
+/**
+ * Contract money with no entry of any kind yet, project by project: a bookkeeping check, closed
+ * until asked for, and never a tile beside the balances people decide with.
+ */
+function ReviewOnly({ projects, total }: { projects: OverviewProject[]; total: number }) {
+  const d = BALANCE_DEFS.unclassified;
+  const rows = projects
+    .filter((p) => Math.abs(unclassifiedOf(p)) > 0.5)
+    .sort((a, b) => unclassifiedOf(b) - unclassifiedOf(a));
+  if (!rows.length) return null;
+  return (
+    <Card>
+      <details className="text-sm">
+        <summary className="cursor-pointer font-semibold">للمراجعة: {d.plural}</summary>
+        <p className="mt-2 mb-4 text-xs text-muted">
+          {d.formula}. {d.note}
+        </p>
+        <ul className="divide-y rounded-lg border">
+          {rows.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3 p-3">
+              <FinanceLink id={p.id} name={p.name} />
+              <span
+                className={`font-semibold tabular-nums ${unclassifiedOf(p) < 0 ? "text-danger-ink" : ""}`}
+              >
+                {sar(unclassifiedOf(p))}
+              </span>
+            </li>
+          ))}
+          <li className="flex items-center justify-between gap-3 bg-canvas/60 p-3 font-semibold">
+            <span>الإجمالي</span>
+            <span className="tabular-nums">{sar(total)}</span>
+          </li>
+        </ul>
+      </details>
+    </Card>
+  );
+}
+
+/** The names behind the table's balance columns, one tap away (the names come from the domain). */
+function BalanceLegend() {
+  return (
+    <details className="px-5 pt-2 text-xs">
+      <summary className="cursor-pointer text-brand">تعريف الرصيدين و{FIN_CLOSE_LABEL}</summary>
+      <dl className="mt-2 space-y-2">
+        {HEADLINE_BALANCES.map((k) => (
+          <div key={k}>
+            <dt className="font-semibold">{BALANCE_DEFS[k].label}</dt>
+            <dd className="text-muted">
+              {BALANCE_DEFS[k].formula}. {BALANCE_DEFS[k].note}
+            </dd>
+          </div>
+        ))}
+        <div>
+          <dt className="font-semibold">{BUDGET_DIFF_LABEL}</dt>
+          <dd className="text-muted">{BUDGET_DIFF_NOTE}</dd>
+        </div>
+        <div>
+          <dt className="font-semibold">{FIN_CLOSE_LABEL}</dt>
+          <dd className="text-muted">
+            حالة مستقلة عن حالة التنفيذ: «{label(PROJECT_STATUS_LABELS, "completed")}» لا تعني «
+            {finCloseLabel(true)}».
+          </dd>
+        </div>
+      </dl>
+    </details>
   );
 }
 

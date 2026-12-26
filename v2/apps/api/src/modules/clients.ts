@@ -1,4 +1,4 @@
-import { normalizeName, relationshipOf } from "@buad/domain";
+import { normalizeName, owedByClient, relationshipOf } from "@buad/domain";
 import { clientInput, clientPatch, listQuery } from "@buad/schema/clients";
 import { clientContacts, clients, projects } from "@buad/schema/db";
 import { zValidator } from "@hono/zod-validator";
@@ -409,11 +409,8 @@ export const clientsApp = new Hono<Env>()
         income: r2(s.totalIncome),
         remaining: r2(s.remainingFromGross),
         received: r2(fin.received),
-        // Drafts and cancelled work are listed but owe nothing (as on the client's card).
-        owed:
-          p.status === "draft" || p.status === "cancelled"
-            ? 0
-            : r2(Math.max(0, s.grossTotal - fin.received)),
+        // Cancelled work is listed but owes nothing (as on the client's card): the shared rule.
+        owed: owedByClient(p.status, s.grossTotal, fin.received),
       });
     }
     const sum = (

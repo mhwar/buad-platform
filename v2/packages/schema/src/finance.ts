@@ -91,6 +91,8 @@ const entryFields = {
   cfKind: z.enum(["", "vat", "fee"]),
   /** An uploaded receipt or invoice (POST /api/assets); "" = none. */
   assetId: z.string().trim().max(64),
+  /** Riyals: the part of an expense the company bears out of its profit (never above the amount). */
+  fromProfit: z.coerce.number().min(0).max(1e12),
 };
 export const entryInput = z.object({
   ...entryFields,
@@ -102,6 +104,7 @@ export const entryInput = z.object({
   note: entryFields.note.default(""),
   cfKind: entryFields.cfKind.default(""),
   assetId: entryFields.assetId.default(""),
+  fromProfit: entryFields.fromProfit.default(0),
   /** null/absent = no tax invoice. */
   taxInvoice: taxInvoiceInput.nullable().optional(),
 });

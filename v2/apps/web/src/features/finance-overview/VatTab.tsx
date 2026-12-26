@@ -476,8 +476,13 @@ function VatExpenses({ v }: { v: VatReport }) {
                       await qc.invalidateQueries({ queryKey: vatKeys.all });
                       qc.invalidateQueries({ queryKey: ["finance-overview"] });
                       toast("نُقل إلى سداد الإقرار");
-                    } catch {
-                      toast("تعذّر النقل", "error");
+                    } catch (err) {
+                      toast(
+                        (err as Error).message === "project_closed"
+                          ? "المشروع مغلق: أعيدوا فتحه بسبب، ثم انقلوا القيد"
+                          : "تعذّر النقل",
+                        "error",
+                      );
                     }
                   }}
                 >

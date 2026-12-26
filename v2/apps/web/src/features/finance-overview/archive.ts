@@ -4,8 +4,8 @@ import { ok } from "../../lib/format";
 import type { Finance } from "../finance/api";
 import { catLabel } from "../finance/labels";
 import { agreementRows } from "../finance/ProjectFinanceReport";
-import { label, PROJECT_STATUS_LABELS } from "../labels";
 import type { OverviewProject } from "./api";
+import { projectHeadRows, SUMMARY_COLUMNS, summaryRow, summaryTotals } from "./archive-rows";
 
 /**
  * «أرشيف Excel» (v1 pfExportArchive): one real .xlsx — a summary sheet of the chosen projects,
@@ -33,40 +33,15 @@ export async function downloadArchive(projects: OverviewProject[]) {
     });
 
   const sum = wb.addWorksheet("الملخص", { views: [{ rightToLeft: true }] });
-  sum.columns = [
-    { header: "رقم المشروع", key: "number", width: 16 },
-    { header: "المشروع", key: "name", width: 34 },
-    { header: "العميل", key: "client", width: 26 },
-    { header: "الحالة", key: "status", width: 12 },
-    { header: "قيمة العقد", key: "gross", width: 16, style: { numFmt: money } },
-    { header: "الضريبة", key: "vat", width: 14, style: { numFmt: money } },
-    { header: "المصروف", key: "spent", width: 16, style: { numFmt: money } },
-    { header: "صافي الربح", key: "profit", width: 16, style: { numFmt: money } },
-    { header: "الهامش %", key: "margin", width: 10 },
-    { header: "المتبقي", key: "remaining", width: 16, style: { numFmt: money } },
-  ];
+  sum.columns = SUMMARY_COLUMNS.map((c) => ({
+    header: c.header,
+    key: c.key,
+    width: c.width,
+    ...(c.money ? { style: { numFmt: money } } : {}),
+  }));
   styleHead(sum.getRow(1));
-  for (const p of projects)
-    sum.addRow({
-      number: p.number,
-      name: p.name,
-      client: p.clientName,
-      status: label(PROJECT_STATUS_LABELS, p.status),
-      gross: p.gross,
-      vat: p.vat,
-      spent: p.spent,
-      profit: p.profit,
-      margin: p.margin,
-      remaining: p.remaining,
-    });
-  const total = sum.addRow({
-    name: "الإجمالي",
-    gross: projects.reduce((a, p) => a + p.gross, 0),
-    vat: projects.reduce((a, p) => a + p.vat, 0),
-    spent: projects.reduce((a, p) => a + p.spent, 0),
-    profit: projects.reduce((a, p) => a + p.profit, 0),
-    remaining: projects.reduce((a, p) => a + p.remaining, 0),
-  });
+  for (const p of projects) sum.addRow(summaryRow(p));
+  const total = sum.addRow(summaryTotals(projects));
   total.font = { bold: true };
 
   const used = new Set<string>();
@@ -81,24 +56,18 @@ export async function downloadArchive(projects: OverviewProject[]) {
     used.add(name);
     const ws = wb.addWorksheet(name, { views: [{ rightToLeft: true }] });
     ws.columns = [
-      { key: "a", width: 14 },
+      // Wide enough for the balance names in the figures at the top.
+      { key: "a", width: 22 },
       { key: "b", width: 40 },
       { key: "c", width: 22 },
       { key: "d", width: 12 },
       { key: "e", width: 12 },
       { key: "f", width: 16, style: { numFmt: money } },
     ];
-    const s = fin.summary;
     ws.addRow([p.name]).font = { bold: true, size: 14 };
     ws.addRow([`العميل: ${p.clientName}`, `رقم المشروع: ${p.number}`]);
     ws.addRow([]);
-    for (const [k, v] of [
-      ["قيمة العقد الكاملة", s.grossTotal],
-      ["الضريبة", s.vatAmt],
-      ["إجمالي المصروف", s.totalDeductions],
-      ["صافي الربح", s.profit],
-      ["المتبقي", s.remainingFromGross],
-    ] as const) {
+    for (const [k, v] of projectHeadRows(p, fin)) {
       const r = ws.addRow([k, "", "", "", "", v]);
       r.getCell(1).font = { bold: true };
     }

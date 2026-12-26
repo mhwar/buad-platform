@@ -346,7 +346,7 @@ test("unclassified: a collected contract's leftover becomes project profit", asy
     note: "",
   });
   await page.goto(`/projects/${p.id}?view=finance`);
-  const box = page.getByLabel("مبلغ غير مصنّف");
+  const box = page.getByLabel("مبلغ بلا قيد");
   await expect(box).toContainText("1,150");
   await box.getByRole("button", { name: "تحويل إلى أرباح" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "تحويل إلى أرباح" }).click();

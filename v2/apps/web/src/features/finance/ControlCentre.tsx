@@ -1,5 +1,4 @@
 import { summarize } from "@buad/domain";
-import { CATEGORY_LABELS } from "@buad/schema/finance";
 import { useQueryClient } from "@tanstack/react-query";
 import { Lock, LockOpen, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -15,7 +14,6 @@ const toDraft = (c: Ctrl): Draft => {
   const { version: _v, updatedAt: _u, ...rest } = c;
   return { ...rest, contractValue: c.contractValue / 100 };
 };
-const DEFAULT_OP = ["salary", "logistics", "materials", "other"];
 
 /**
  * «مركز التحكم»: contract value, VAT and fees. Saves itself shortly after each change (like v1),
@@ -91,9 +89,6 @@ export function ControlCentre({
   });
   const num = (v: string) => (v === "" ? 0 : Number(v));
   const ro = !canEdit;
-  const opCats = draft.opCats.length ? draft.opCats : DEFAULT_OP;
-  const toggleOp = (k: string) =>
-    set("opCats", opCats.includes(k) ? opCats.filter((x) => x !== k) : [...opCats, k]);
 
   const addCategory = async () => {
     if (!newCat.trim()) return;
@@ -278,40 +273,31 @@ export function ControlCentre({
         />
       </div>
 
-      <h3 className="mt-6 mb-2 text-sm font-semibold">تصنيفات المصاريف التشغيلية</h3>
-      <p className="mb-2 text-xs text-muted">تُحسب في «المتبقي للتنفيذ».</p>
+      <h3 className="mt-6 mb-2 text-sm font-semibold">تصنيفات المصروفات المخصصة</h3>
+      <p className="mb-2 text-xs text-muted">
+        كل مصروف يُسجَّل ينقص «المتبقي للتنفيذ»، أياً كان تصنيفه.
+      </p>
       <div className="flex flex-wrap gap-2">
-        {[...DEFAULT_OP, ...fin.categories.filter((c) => c.type !== "income").map((c) => c.id)].map(
-          (k) => {
-            const custom = fin.categories.find((c) => c.id === k);
-            return (
-              <span key={k} className="inline-flex items-center gap-1">
-                <label
-                  className={`cursor-pointer rounded-full border px-3 py-1 text-sm ${opCats.includes(k) ? "border-brand bg-brand-soft text-brand" : "text-muted"}`}
+        {fin.categories
+          .filter((c) => c.type !== "income")
+          .map((c) => (
+            <span
+              key={c.id}
+              className="inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
+            >
+              {c.label}
+              {canEdit && (
+                <button
+                  type="button"
+                  aria-label={`حذف التصنيف ${c.label}`}
+                  onClick={() => removeCategory(c.id)}
+                  className="text-muted hover:text-danger-ink"
                 >
-                  <input
-                    type="checkbox"
-                    className="sr-only"
-                    checked={opCats.includes(k)}
-                    disabled={ro}
-                    onChange={() => toggleOp(k)}
-                  />
-                  {custom?.label ?? CATEGORY_LABELS[k] ?? k}
-                </label>
-                {custom && canEdit && (
-                  <button
-                    type="button"
-                    aria-label={`حذف التصنيف ${custom.label}`}
-                    onClick={() => removeCategory(custom.id)}
-                    className="text-muted hover:text-danger-ink"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </span>
-            );
-          },
-        )}
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </span>
+          ))}
       </div>
       {canEdit && (
         <div className="mt-3 flex gap-2">

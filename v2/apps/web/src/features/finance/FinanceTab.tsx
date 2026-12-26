@@ -1,8 +1,9 @@
+import { BALANCE_DEFS, type BalanceKey, BUDGET_DIFF_NOTE, execLabel } from "@buad/domain";
 import { ENTRY_STATUS_LABELS } from "@buad/schema/finance";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, FileUp, Plus, Settings2, Trash2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { AlertTriangle, FileUp, Info, Plus, Settings2, Trash2 } from "lucide-react";
+import { type ReactNode, useId, useMemo, useState } from "react";
 import {
   Badge,
   Button,
@@ -33,6 +34,46 @@ export function useFinance(projectId: string) {
   return useQuery(financeQuery(projectId));
 }
 
+/**
+ * The definition of one of the three balances (formula and note, from @buad/domain), one tap
+ * away from its figure: `toggle` sits beside the label and `panel` goes under the row. The
+ * names alone are close enough to be confused, so each figure can say what it is.
+ */
+export function useBalanceDef(key: BalanceKey, o: { label?: string; extra?: string } = {}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const d = BALANCE_DEFS[key];
+  const label = o.label ?? d.label;
+  return {
+    toggle: (
+      // A 24px target; the negative margin keeps its label line as tall as its neighbours'.
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={`ما معنى «${label}»؟`}
+        onClick={() => setOpen((v) => !v)}
+        className="-my-1 ms-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full align-middle text-muted hover:bg-brand-soft hover:text-ink"
+      >
+        <Info className="size-3.5" />
+      </button>
+    ),
+    panel: open ? (
+      <span
+        id={id}
+        role="note"
+        className="mt-1 block rounded-lg bg-canvas p-2 text-start text-xs font-normal leading-relaxed text-muted"
+      >
+        <span className="block text-ink">
+          {d.label} = {d.formula}
+        </span>
+        <span className="block">{d.note}</span>
+        {o.extra && <span className="block">{o.extra}</span>}
+      </span>
+    ) : null,
+  };
+}
+
 export function FinanceStrip({
   projectId,
   canEdit,
@@ -40,6 +81,7 @@ export function FinanceStrip({
   onRegister,
   fromV1 = false,
   isOwner = false,
+  execSettled = false,
 }: {
   projectId: string;
   canEdit: boolean;
@@ -48,11 +90,18 @@ export function FinanceStrip({
   /** Project came from the current platform: its real finance may still be waiting to be imported. */
   fromV1?: boolean;
   isOwner?: boolean;
+  /** As in ContractSummary: closed or cancelled, so the balance is «فرق الميزانية». */
+  execSettled?: boolean;
 }) {
   const q = useFinance(projectId);
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
+  const execName = execLabel(execSettled, q.data?.summary.remainingExec ?? 0);
+  const exec = useBalanceDef("exec", {
+    label: execName,
+    extra: execSettled ? BUDGET_DIFF_NOTE : undefined,
+  });
   if (q.isPending) return <Card className="mb-6 h-36 animate-pulse" aria-busy />;
   if (!q.data) return null;
   const { summary: s, ctrl } = q.data;
@@ -77,11 +126,11 @@ export function FinanceStrip({
   };
   return (
     <Card className="mb-6 p-0">
-      <div className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x sm:divide-x-reverse">
+      <div className="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
         {/* The contract value and its collection live in «العقد والتحصيل»; this strip is what
             the project earns and spends, so no figure appears twice on the page. */}
         <Stat
-          label="المصروف من العقد"
+          label="المسجّل على العقد"
           value={sar(s.totalDeductions)}
           sub={
             s.pendingExpenses > 0 ? `منه معلّق ${sar(s.pendingExpenses)}` : `${pct(spent)} من العقد`
@@ -94,10 +143,12 @@ export function FinanceStrip({
           tone={q.data.profitHidden ? undefined : "good"}
         />
         <Stat
-          label="غير المصنّف من العقد"
-          value={sar(s.remaining)}
-          tone={s.remaining < 0 ? "bad" : undefined}
-          sub={s.remaining < 0 ? "▲ تجاوز قيمة العقد" : undefined}
+          label={execName}
+          value={sar(s.remainingExec)}
+          tone={s.remainingExec < -0.005 ? "bad" : undefined}
+          sub={s.remainingExec < -0.005 ? "▲ صُرف أكثر من المتاح" : undefined}
+          info={exec.toggle}
+          note={exec.panel}
         />
         <Stat
           label="هامش الربح"
@@ -196,6 +247,8 @@ function Stat({
   tone,
   onClick,
   action,
+  info,
+  note,
 }: {
   label: string;
   value: string;
@@ -203,6 +256,9 @@ function Stat({
   tone?: "good" | "warn" | "bad";
   onClick?: () => void;
   action?: string;
+  /** A control beside the label and what it opens under the figure (see useBalanceDef). */
+  info?: ReactNode;
+  note?: ReactNode;
 }) {
   const color =
     tone === "good"
@@ -214,7 +270,10 @@ function Stat({
           : "";
   const body = (
     <>
-      <p className="text-xs text-muted">{label}</p>
+      <p className="text-xs text-muted">
+        {label}
+        {info}
+      </p>
       <p className={`mt-1 text-lg font-bold tracking-tight sm:text-xl ${color}`} dir="ltr">
         {value}
       </p>
@@ -223,6 +282,7 @@ function Stat({
           {sub}
         </p>
       )}
+      {note}
     </>
   );
   return onClick ? (
@@ -245,14 +305,25 @@ export function ContractSummary({
   onSettings,
   canEdit,
   embedded = false,
+  execSettled = false,
 }: {
   projectId: string;
   onSettings: () => void;
   canEdit: boolean;
   /** Inside «العقد والتحصيل»: no frame and no title. */
   embedded?: boolean;
+  /**
+   * Financially closed or cancelled: nothing more is needed for execution, so what is left of
+   * the execution budget is named «فرق الميزانية» (same number, never «المتبقي للتنفيذ»).
+   */
+  execSettled?: boolean;
 }) {
   const q = useFinance(projectId);
+  const execName = execLabel(execSettled, q.data?.summary.remainingExec ?? 0);
+  const exec = useBalanceDef("exec", {
+    label: execName,
+    extra: execSettled ? BUDGET_DIFF_NOTE : undefined,
+  });
   if (!q.data) return null;
   const { summary: s, ctrl, budget } = q.data;
   const budgetTotal = budget.reduce((a, b) => a + b.amount, 0) / 100;
@@ -263,12 +334,14 @@ export function ContractSummary({
     v,
     strong,
     tone,
+    info,
   }: {
     sign?: string;
     label: string;
     v: number;
     strong?: boolean;
     tone?: "neg" | "pos";
+    info?: ReactNode;
   }) => (
     <li
       className={`flex items-baseline justify-between gap-3 py-1 ${strong ? "font-semibold" : ""}`}
@@ -276,6 +349,7 @@ export function ContractSummary({
       <span className="min-w-0">
         <span className="inline-block w-3.5 text-muted">{sign}</span>
         {label}
+        {info}
       </span>
       <span
         dir="ltr"
@@ -316,16 +390,34 @@ export function ContractSummary({
         {s.cfAmt > 0 && <Row sign="−" label="رسوم إضافية" v={s.cfAmt} tone="neg" />}
         <li className="my-1.5 border-t" />
         <Row sign="=" label="المتاح للتنفيذ" v={s.available} strong />
-        <Row sign="−" label="المصاريف التشغيلية" v={s.opExpenses} tone="neg" />
+        <Row sign="−" label="المصروفات المسجّلة" v={s.opExpenses} tone="neg" />
+        {s.otherProfit > 0 && (
+          <Row sign="−" label="مسجّل أرباحاً غير الأتعاب" v={s.otherProfit} tone="neg" />
+        )}
         <li className="my-1.5 border-t" />
         <Row
           sign="="
-          label="المتبقي للتنفيذ"
+          label={execName}
           v={s.remainingExec}
           strong
           tone={s.remainingExec < 0 ? "neg" : "pos"}
+          info={exec.toggle}
         />
+        {exec.panel && <li>{exec.panel}</li>}
       </ul>
+      {s.fromProfit > 0 && (
+        <p className="mt-2 text-xs text-muted">
+          مصروفات خُصمت من الربح: <b className="text-ink">{sar(s.fromProfit)}</b>، فلا تدخل هنا.
+        </p>
+      )}
+      {Math.abs(s.remainingFromGross) > 0.5 && (
+        <p className="mt-2 text-xs text-muted">
+          للمراجعة · {BALANCE_DEFS.unclassified.label}:{" "}
+          <b className={s.remainingFromGross < 0 ? "text-danger-ink" : "text-ink"}>
+            {sar(s.remainingFromGross)}
+          </b>
+        </p>
+      )}
       <div className="mt-5 space-y-2.5 text-xs">
         {[
           { label: "الدخل المسجّل", v: s.totalIncome, cls: "bg-success" },
@@ -495,11 +587,14 @@ export function Transactions({
   canEdit,
   adding,
   setAdding,
+  onSettings,
 }: {
   projectId: string;
   canEdit: boolean;
   adding: "new" | "agreement" | null;
   setAdding: (v: "new" | "agreement" | null) => void;
+  /** Opens the contract settings (offered when an expense goes above what is left). */
+  onSettings?: () => void;
 }) {
   const q = useFinance(projectId);
   const [filter, setFilter] = useState<"" | "income" | "expense">("");
@@ -612,6 +707,7 @@ export function Transactions({
                         {e.source === "agreement" && " · اتفاقية"}
                         {e.taxInvoice && " · فاتورة ضريبية"}
                         {e.assetId && " · مرفق"}
+                        {!!e.fromProfit && ` · منه ${sar(e.fromProfit / 100)} من الربح`}
                         {e.status === "cancelled" && " · ملغى، لا يُحتسب"}
                         {e.status === "pending" && " · معلّق"}
                       </span>
@@ -666,6 +762,9 @@ export function Transactions({
                             مرفق
                           </a>
                         )}
+                        {!!e.fromProfit && (
+                          <Badge tone="amber">منه {sar(e.fromProfit / 100)} من الربح</Badge>
+                        )}
                         {e.note && <span className="block text-xs text-muted">{e.note}</span>}
                       </td>
                       <td className="px-2 py-2.5">{label(e.cat)}</td>
@@ -704,6 +803,7 @@ export function Transactions({
           projectId={projectId}
           fin={fin}
           startTab={adding}
+          onSettings={onSettings}
         />
       )}
       {editing && (
@@ -713,6 +813,7 @@ export function Transactions({
           projectId={projectId}
           fin={fin}
           existing={editing}
+          onSettings={onSettings}
         />
       )}
     </Card>

@@ -555,6 +555,7 @@ export function ProjectPage() {
         fromV1={p.createdBy.startsWith("v1-import") && !q.data.financeImported}
         onSettings={() => setSettings(true)}
         onRegister={() => setAdding("agreement")}
+        execSettled={closed || p.status === "cancelled"}
       />
 
       {/* ── Work area + context column ───────────────────────── */}
@@ -573,6 +574,7 @@ export function ProjectPage() {
               canEdit={editMoney}
               adding={adding}
               setAdding={setAdding}
+              onSettings={() => setSettings(true)}
             />
           ) : view === "documents" ? (
             <>
@@ -609,6 +611,8 @@ export function ProjectPage() {
                 projectId={p.id}
                 canEdit={editMoney}
                 onSettings={() => setSettings(true)}
+                // Closed or cancelled: what is left of the execution budget is a difference.
+                execSettled={closed || p.status === "cancelled"}
               />
             </SectionBoundary>
           </div>
@@ -673,6 +677,7 @@ export function ProjectPage() {
       {closing && (
         <CloseProjectDialog
           projectId={p.id}
+          cancelled={p.status === "cancelled"}
           external={external}
           projectName={p.name}
           onClose={() => setClosing(false)}
